@@ -1,0 +1,135 @@
+/* Catálogo em reais e consulta de registros anteriores. */
+const brl=n=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(Number(n));
+const ico=n=>`<i class="ui-ico ${n}" aria-hidden="true"></i>`;
+const dateTime=v=>v?new Date(v).toLocaleString("pt-BR"):"—";
+const head=(title,desc="",action="")=>`<div class="page-head"><div><h3>${title}</h3>${desc?`<p>${desc}</p>`:""}</div>${action}</div>`;
+const blank=s=>`<div class="panel empty">${s}</div>`;
+let shopClock=null,shopProducts=[],shopCats=[],shopOrders=[],shopFilter="all",shopTab="available",shopByOrder=false,customerSelection=null;
+
+function stopStoreClock(){clearInterval(shopClock);shopClock=null}
+function updateTimers(){
+ $$(".duration-ring").forEach(el=>{const now=Date.now(),end=Number(el.dataset.end),start=Number(el.dataset.start);const ms=Math.max(0,end-now),seconds=Math.ceil(ms/1000);const days=Math.floor(seconds/86400),h=Math.floor(seconds/3600)%24,m=Math.floor(seconds/60)%60,s=seconds%60;
+ el.style.setProperty("--progress",Math.round((ms/Math.max(1,end-start))*360)+"deg");el.querySelector("strong").textContent=ms?(days?days+"d "+h+"h":[h,m,s].map(x=>String(x).padStart(2,"0")).join(":")):"Encerrado";if(ms===0&&!el.classList.contains("expired")){el.classList.add("expired");const g=renderGeneration;stopStoreClock();setTimeout(()=>{if(g===renderGeneration)render()},500)}})
+}
+function timer(o){return `<div class="duration-ring" data-end="${new Date(o.expires_at).getTime()}" data-start="${new Date(o.created_at).getTime()}"><div><strong>—</strong><small>restante</small></div></div>`}
+function orderCard(o){return `<article class="shop-order-card"><div class="shop-card-main"><span class="shop-product-icon">${ico("orders")}</span><div><span class="shop-chip">${esc(o.category_name)}</span><h3>${esc(o.product_name)}</h3><span class="shop-muted">Pedido #${esc(o.id)} · Registro anterior</span></div></div><div class="shop-order-info"><div><small>Validade até</small><strong>${dateTime(o.expires_at)}</strong></div>${o.access_status==="active"?timer(o):'<span class="shop-chip ended">Encerrado</span>'}</div></article>`}
+function productCard(p){return `<article class="shop-product-card"><div class="shop-card-main"><span class="shop-product-icon">${ico("cart")}</span><div><span class="shop-chip">${esc(p.category_name||"Sem categoria")}</span><h3>${esc(p.name)}</h3></div></div><p>${esc(p.description||"Sem descrição")}</p><div class="shop-product-data"><div><small>Preço</small><strong>${Number(p.price)>0?brl(p.price):"Configurar"}</strong></div><div><small>Validade</small><strong>${esc(p.duration_days)} dias</strong></div><div><small>Estoque</small><strong>${esc(p.stock)}</strong></div></div>${p.daily_cents?`<p>Resgate de teste: <b>${brl(p.daily_cents/100)} por dia</b></p>`:""}<p class="product-game-points">${Number(p.game_points||0)>0?"+ "+esc(p.game_points)+" pontos de fidelidade na compra confirmada":"Sem pontos de fidelidade"}</p>${user.role==="admin"?`<button class="btn" onclick="productEditor(${Number(p.id)})">Editar produto</button>`:`<button class="primary" ${user.preview||p.stock<1||Number(p.price)<=0?"disabled":""} onclick="buyRetail(${Number(p.id)})">Comprar ${ico("cart")}</button>`}</article>`}
+function renderCatalog(){
+ const c=$("#catalogContent");if(!c)return;
+ const active=shopOrders.filter(x=>["active","pending_payment"].includes(x.access_status));
+ const selected=shopFilter==="all"?null:Number(shopFilter);
+ let html;
+ if(shopTab==="available"){
+  const list=shopProducts.filter(p=>(selected===null||p.shop_category_id===selected)&&active.filter(o=>o.product_id===p.id).length<p.user_limit&&(p.shop_category_id===null||active.filter(o=>o.category_id===p.shop_category_id).length<p.active_limit)&&p.stock>0);
+  html=list.length?list.map(productCard).join(""):blank("Nenhum produto disponível nesta categoria.");
+ }else{
+  const list=shopOrders.filter(o=>o.access_status===shopTab&&(selected===null||o.category_id===selected));html=list.length?list.map(o=>o.status?retailCard(o):orderCard(o)).join(""):blank(shopTab==="active"?"Nenhum produto ativo.":"Nenhum produto encerrado.")
+ }
+ c.innerHTML=html;$$(".shop-tabs button").forEach(b=>b.classList.toggle("selected",b.dataset.tab===shopTab));$$(".category-strip button").forEach(b=>b.classList.toggle("selected",b.dataset.cat===shopFilter));stopStoreClock();updateTimers();shopClock=setInterval(updateTimers,1000)
+}
+function selectShopTab(t){shopTab=t;renderCatalog()}
+function selectCategory(t){shopFilter=t;renderCatalog()}
+function accountFields(p,admin=false){return `<div class="form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="80" required value="${esc(p.name)}"></div><div class="field"><label>Sobrenome</label><input name="surname" maxlength="100" value="${esc(p.surname||"")}"></div><div class="field"><label>Telefone</label><input name="phone" type="tel" maxlength="40" value="${esc(p.phone||"")}"></div><div class="field"><label>E-mail</label><input name="email" type="email" ${admin?"required":"disabled"} value="${esc(p.email)}"></div>${admin?'<div class="field wide"><label>Redefinir senha (opcional)</label><input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Deixe vazio para manter a senha"><small class="muted-text">Alterar e-mail ou senha encerra as sessões anteriores do cliente.</small></div>':""}</div>`}
+async function renderStore(c,requested,token){
+ const admin=user?.role==="admin",same=()=>token===renderGeneration&&page===requested;
+ c.innerHTML='<div class="empty">Carregando…</div>';
+ try{
+  if(["customers","categories","admin"].includes(requested)&&!admin)throw Error("Acesso restrito.");
+  if(requested==="overview"){
+   const [d,old,retail]=await Promise.all([api("/dashboard"),admin?Promise.resolve(null):api("/archive/me").catch(()=>null),api("/retail/orders")]);if(!same())return;
+   const promoData=admin?null:await api("/promo/me").catch(()=>null);if(!same())return;
+   d.active+=retail.filter(o=>o.access_status==="active").length; d.orders+=retail.filter(o=>admin||o.status==="paid").length;
+   if(admin){c.innerHTML=head("Visão geral","Acompanhe os pedidos e registros anteriores.")+`<div class="stats">${stat("Produtos cadastrados",d.catalog??"—",ico("cart"))}${stat("Pedidos",d.orders,ico("orders"))}${stat("Produtos ativos",d.active,ico("calendar"))}${stat("Clientes",d.customers,ico("team"))}</div><div class="legacy-banner"><div><strong>Registros da versão anterior</strong><small>Consulte saldos, check-ins, cupons, pedidos e saques previamente registrados.</small></div><button class="btn" onclick="go('archive')">Consultar histórico</button></div><div class="panel"><h3>Últimos pedidos</h3>${(retail.length||d.recent.length)?table(["Pedido","Cliente","Produto","Estado"],[...retail.slice(0,8).map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),retailStatus(o.status)]),...d.recent.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),"Registro anterior"])]):'<div class="empty">Nenhum pedido ainda.</div>'}</div>`;return}
+   c.innerHTML=`<section class="client-welcome"><div><p>Olá, ${esc(user.name.split(" ")[0])}</p><h1>Minha loja</h1></div><button class="client-link" onclick="go('profile')">Meu perfil ›</button></section>${promoData?promoHero(promoData):legacyHero(old)}<section class="client-metrics">${customerMetric("Produtos ativos",d.active,ico("calendar"),"ice")}${customerMetric("Pedidos concluídos",d.orders,ico("orders"),"mint")}</section><section class="client-quick"><h2>Acesso rápido</h2><div class="client-quick-grid">${[["cart","Loja","products"],["orders","Meus produtos","owned"],["wallet","Carteira","wallet"],["ticket","Jogo","game"],["headset","Suporte","support"]].map(x=>`<button onclick="go('${x[2]}')"><span>${ico(x[0])}</span>${x[1]}</button>`).join("")}</div></section><section class="client-recent"><div class="section-title"><h2>Últimas compras</h2><button class="client-link" onclick="go('orders')">Ver todas ›</button></div><div class="shop-grid">${(retail.length||d.recent.length)?[...retail.slice(0,4).map(retailCard),...d.recent.map(orderCard)].join(""):blank("Nenhuma compra ainda.")}</div></section>`;updateTimers();shopClock=setInterval(updateTimers,1000);return;
+  }
+  if(requested==="products"||requested==="orders"){
+   if(admin&&requested==="orders"){const rows=await api("/orders");if(!same())return;c.innerHTML=head("Pedidos","Pedidos cadastrados anteriormente.")+`<div class="panel">${rows.length?table(["Pedido","Cliente","Produto","Compra","Validade","Acesso"],rows.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),dateTime(o.created_at),dateTime(o.expires_at),o.access_status==="active"?"Ativo":"Encerrado"])):'<div class="empty">Nenhum pedido.</div>'}</div>`;return}
+   const [products,cats,orders,newOrders]=await Promise.all([api("/products"),api("/categories"),admin?Promise.resolve([]):api("/orders"),admin?Promise.resolve([]):api("/retail/orders")]);if(!same())return;shopProducts=products;shopCats=cats;shopOrders=[...orders,...newOrders];
+   if(admin){c.innerHTML=head("Produtos","Configure preço, categoria, ciclo e resgate diário na carteira de teste.",'<button class="primary" onclick="productEditor()">+ Novo produto</button>')+`<div id="productEditor"></div><div class="shop-grid">${products.length?products.map(productCard).join(""):blank("Nenhum produto cadastrado.")}</div>`;return}
+   shopByOrder=requested==="orders";shopTab=shopByOrder?"active":"available";shopFilter="all";
+   const options=shopByOrder?[["active","Ativos"],["ended","Encerrados"]]:[["available","Disponíveis"],["active","Ativos"],["ended","Encerrados"]];
+   const allCats=new Map(cats.map(x=>[x.id,x.name]));shopOrders.filter(o=>o.category_id!==null).forEach(o=>{if(!allCats.has(o.category_id))allCats.set(o.category_id,o.category_name)});
+   c.innerHTML=`<section class="catalog-hero"><div><p>${shopByOrder?"Sua conta":"Catálogo em reais"}</p><h1>${shopByOrder?"Meus pedidos":"Produtos"}</h1></div>${ico(shopByOrder?"orders":"cart")}</section><div class="shop-tabs">${options.map(x=>`<button data-tab="${x[0]}" onclick="selectShopTab('${x[0]}')">${x[1]}</button>`).join("")}</div><div class="category-strip"><button data-cat="all" onclick="selectCategory('all')">Todas</button>${[...allCats].map(([id,name])=>`<button data-cat="${Number(id)}" onclick="selectCategory('${Number(id)}')">${esc(name)}</button>`).join("")}</div><div id="checkoutEditor"></div><div class="shop-grid" id="catalogContent"></div>${shopByOrder?'<button class="btn" onclick="go(\'archive\')">Consultar pedidos anteriores em reais</button>':""}`;renderCatalog();return
+  }
+  if(requested==="categories"){
+   const rows=await api("/categories");if(!same())return;shopCats=rows;c.innerHTML=head("Categorias","Organize os produtos e limite a quantidade de acessos ativos por cliente.",'<button class="primary" onclick="categoryEditor()">+ Nova categoria</button>')+`<div id="categoryEditor"></div><div class="panel">${rows.length?table(["Categoria","Descrição","Limite ativo por cliente","Estado","Ações"],rows.map(x=>[esc(x.name),esc(x.description),esc(x.active_limit),x.active?"Ativa":"Desativada",`<button class="btn" onclick="categoryEditor(${Number(x.id)})">Editar</button>`])):'<div class="empty">Crie sua primeira categoria.</div>'}</div>`;return
+  }
+  if(requested==="customers"){
+   const rows=await api("/customers");if(!same())return;c.innerHTML=head("Clientes","Gerencie perfis e consulte o histórico de compras.")+`<div id="customerEditor"></div><div class="panel"><div class="field"><label>Buscar cliente</label><input id="customerSearch" placeholder="Nome, e-mail ou telefone"></div><div id="customerTable"></div></div>`;
+   const paint=()=>{const q=$("#customerSearch").value.toLowerCase();const found=rows.filter(x=>[x.id,x.name,x.surname,x.email,x.phone,x.signup_ip,x.last_ip,...(x.linked_ids||[])].join(" ").toLowerCase().includes(q));$("#customerTable").innerHTML=found.length?table(["ID / Nome","E-mail","Telefone","Cadastro","Compras","IP cadastro / acesso","Contas vinculadas","Indicado por","Ações"],found.map(x=>[`#${Number(x.id)} ${esc(x.name+" "+x.surname)}`,esc(x.email),esc(x.phone||"—"),dateTime(x.created_at),esc(x.purchases),esc(x.signup_ip||"—")+" / "+esc(x.last_ip||"—"),x.linked_ids?.length?`<strong class="ip-alert">⚠ ${x.linked_ids.map(id=>"#"+Number(id)).join(", ")}</strong>`:"Nenhuma",esc(x.referred_by||"—"),`<button class="btn" onclick="editCustomer(${Number(x.id)})">Ver / editar</button>`])):'<div class="empty">Nenhum cliente encontrado.</div>'};$("#customerSearch").oninput=paint;paint();return;
+  }
+  if(requested==="wallet"){
+   const old=await api("/archive/me");if(!same())return;c.innerHTML=head("Carteira","Saldo e movimentações da versão anterior.")+legacyHero(old)+archiveSection("Extrato em reais",old.entries,["Data","Movimentação","Valor"],x=>[dateTime(x.created_at),legacyEntry(x.category),legacyMoney(x.delta_cents)],old.tables.entries);return
+  }
+  if(requested==="profile"||requested==="personal"){
+   const p=await api("/profile");if(!same())return;
+   if(requested==="personal"||admin){c.innerHTML=head("Dados pessoais")+`<div class="panel"><form id="personalForm">${accountFields(p)}<button class="primary">Salvar perfil</button></form></div>`;$("#personalForm").onsubmit=async e=>{e.preventDefault();try{const d=await api("/profile",{method:"PUT",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});user.name=d.name;toast("Perfil atualizado.");go("profile")}catch(e){toast(e.message)}};return}
+   const [old,credit]=await Promise.all([api("/archive/me").catch(()=>null),api("/promo/me").catch(()=>null)]);if(!same())return;c.innerHTML=`<section class="client-welcome"><div><p>Minha conta</p><h1>Meu perfil</h1></div></section><section class="profile-identity"><div class="profile-big-avatar">${esc(p.name.charAt(0))}</div><div><h2>${esc(p.name+" "+p.surname)}</h2><p>${esc(p.email)}</p><span>Cliente desde ${new Date(p.created_at).toLocaleDateString("pt-BR")}</span></div><button class="profile-edit" onclick="go('personal')">Editar</button></section>${credit?promoHero(credit):legacyHero(old)}<section class="account-group"><h2>Minha conta</h2>${menuRow(ico("user"),"Dados pessoais","Nome, sobrenome e telefone","go('personal')")}${menuRow(ico("orders"),"Histórico de pedidos","","go('orders')")}${menuRow(ico("wallet"),"Carteira","","go('wallet')")}${menuRow(ico("orders"),"Saldo e histórico anteriores","Consulta de valores e registros antigos","go('archive')")}${menuRow(ico("calendar"),"Check-in","Participação diária","go('checkin')")}${menuRow(ico("ticket"),"Jogo","Pontos e recompensas","go('game')")}${menuRow(ico("settings"),"Segurança","Alterar senha","go('settings')")}</section><section class="account-group"><h2>Ajuda</h2>${menuRow(ico("headset"),"Chat de suporte","","go('support')")}${menuRow(ico("exit"),"Sair da conta","","logoutCustomer()","logout-row")}</section>`;return
+  }
+  if(requested==="settings"){
+   c.innerHTML=head("Segurança")+(user.isOwner?'<div class="panel">Altere ADMIN_PASSWORD nas variáveis do serviço Railway.</div>':`<div class="panel"><form id="passwordForm"><div class="field"><label>Senha atual</label><input name="current" type="password" required autocomplete="current-password"></div><div class="field"><label>Nova senha</label><input name="password" type="password" required minlength="8" autocomplete="new-password"></div><button class="primary">Alterar senha</button></form></div>`);
+   if(!user.isOwner)$("#passwordForm").onsubmit=async e=>{e.preventDefault();try{await api("/profile/password",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});user=null;showAuth();toast("Senha atualizada. Entre novamente.")}catch(e){toast(e.message)}};return
+  }
+  if(requested==="admin"){
+   const d=await api("/admin/settings");if(!same())return;c.innerHTML=head("Administração","Identidade e contato da loja.")+`<div class="panel"><form id="storeSettings"><div class="field"><label>Nome da loja</label><input name="site_name" maxlength="60" required value="${esc(d.site_name)}"></div><div class="field"><label>Descrição</label><textarea name="site_description" maxlength="180">${esc(d.site_description)}</textarea></div><div class="field"><label>E-mail do suporte</label><input type="email" name="support_email" value="${esc(d.support_email)}"></div><button class="primary">Salvar configurações</button></form></div>`;$("#storeSettings").onsubmit=async e=>{e.preventDefault();try{siteConfig=await api("/admin/settings",{method:"PUT",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});$$(".brand b,#clientBrand").forEach(x=>x.textContent=siteConfig.site_name);toast("Configurações salvas.")}catch(e){toast(e.message)}};return
+  }
+ }catch(e){if(same())c.innerHTML=blank(esc(e.message)+'<p><button class="btn" onclick="render()">Tentar novamente</button></p>')}
+}
+function categoryEditor(id){
+ const x=shopCats.find(x=>x.id===id)||{active_limit:1,active:true};$("#categoryEditor").innerHTML=`<div class="panel edit-panel"><h3>${id?"Editar categoria":"Nova categoria"}</h3><form id="catForm" class="form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="80" required value="${esc(x.name||"")}"></div><div class="field"><label>Máximo de produtos ativos por cliente</label><input name="active_limit" type="number" min="1" max="100" required value="${x.active_limit}"></div><div class="field wide"><label>Descrição</label><textarea name="description" maxlength="300">${esc(x.description||"")}</textarea></div><div class="field"><label>Estado</label><select name="active"><option value="true" ${x.active?"selected":""}>Ativa</option><option value="false" ${!x.active?"selected":""}>Desativada</option></select></div><div class="wide"><button class="primary">Salvar categoria</button></div></form></div>`;
+ $("#catForm").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.active=d.active==="true";try{await api(id?"/categories/"+id:"/categories",{method:id?"PUT":"POST",body:JSON.stringify(d)});toast("Categoria salva.");go("categories")}catch(e){toast(e.message)}}
+}
+function productEditor(id){
+ if(!shopCats.length){toast("Crie uma categoria primeiro.");go("categories");return}
+ const p=shopProducts.find(x=>x.id===id)||{active:true,stock:1,duration_days:30,user_limit:1};$("#productEditor").innerHTML=`<div class="panel edit-panel"><h3>${id?"Editar produto":"Novo produto"}</h3><form id="prodForm" class="form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="100" required value="${esc(p.name||"")}"></div><div class="field"><label>Valor do produto (R$)</label><input name="price" type="number" min="0.01" step="0.01" required value="${esc(p.price||"")}"></div><div class="field"><label>Categoria</label><select name="category_id" required>${shopCats.map(c=>`<option value="${Number(c.id)}" ${p.shop_category_id===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div><div class="field"><label>Estoque</label><input name="stock" type="number" min="0" max="1000000" required value="${p.stock}"></div><div class="field"><label>Pontos de fidelidade por compra</label><input name="game_points" type="number" min="0" max="10000" required value="${esc(p.game_points||0)}"></div><div class="field"><label>Ciclo do produto (dias de atividade)</label><input name="duration_days" type="number" min="1" max="3650" required value="${p.duration_days}"></div><div class="field"><label for="dailyAmount">Resgate por dia (R$)</label><input id="dailyAmount" name="daily_amount" type="text" inputmode="decimal" pattern="[0-9]{1,7}([.,][0-9]{1,2})?" placeholder="Ex. 3,50" required value="${id?(Number(p.daily_cents||0)/100).toFixed(2).replace('.',','):''}"></div><div class="field"><label>Máximo ativo por cliente</label><input name="user_limit" type="number" min="1" max="100" required value="${p.user_limit}"></div><div class="wide cycleSummary" id="cycleSummary" aria-live="polite"></div><div class="field wide"><label>Descrição do produto ou serviço real</label><textarea name="description" maxlength="2000">${esc(p.description||"")}</textarea></div><div class="field"><label>Estado</label><select name="active"><option value="true" ${p.active?"selected":""}>Ativo</option><option value="false" ${!p.active?"selected":""}>Desativado</option></select></div><div class="wide"><button class="primary">Salvar produto</button></div></form></div>`;
+ const form=$("#prodForm");
+ form.oninput=()=>{
+  const days=Number(form.elements.duration_days.value),amount=form.elements.daily_amount;
+  const total=amount.validity.valid&&form.elements.duration_days.validity.valid?brl(Math.round(Number(amount.value.replace(",","."))*100)*days/100):"—";
+  $("#cycleSummary").textContent="Total do ciclo: "+total+". Resgate automático na carteira de teste à 0h de Brasília, a partir da primeira meia-noite após o pagamento. Use 0 para desativar. Alterações valem para novos pedidos.";
+ };
+ form.oninput();
+ $("#prodForm").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.active=d.active==="true";try{await api(id?"/products/"+id:"/products",{method:id?"PUT":"POST",body:JSON.stringify(d)});toast("Produto salvo.");go("products")}catch(e){toast(e.message)}}
+}
+async function editCustomer(id){
+ const gen=renderGeneration;try{const d=await api("/customers/"+id);if(page!=="customers"||gen!==renderGeneration)return;customerSelection=d;
+ $("#customerEditor").innerHTML=`<div class="panel edit-panel"><div class="section-title"><h2>${esc(d.profile.name+" "+d.profile.surname)}</h2><button class="btn" onclick="$('#customerEditor').innerHTML=''">Fechar</button></div><p class="muted-text">Criado em ${dateTime(d.profile.created_at)} · ID ${id}</p><form id="customerForm">${accountFields(d.profile,true)}<button class="primary">Salvar alterações</button></form><hr class="shop-divider"><div id="promoCustomer">Consultando crédito promocional…</div><hr class="shop-divider"><div id="paymentNotes">Consultando pagamentos…</div><hr class="shop-divider"><h3>Histórico de compras</h3>${d.orders.length?table(["Pedido","Produto","Compra","Validade"],d.orders.map(x=>["#"+esc(x.id),esc(x.product_name),dateTime(x.created_at),dateTime(x.expires_at)])):'<div class="empty">Nenhum registro de compra.</div>'}${d.legacy_orders.length?`<h3>Registros antigos (somente consulta)</h3>${table(["Pedido","Data","Itens","Status anterior"],d.legacy_orders.map(x=>["#"+esc(x.id),dateTime(x.created_at),esc(x.items.map(i=>i.name+" × "+i.quantity).join(", ")),esc(x.status)]))}`:""}</div>`;
+ $("#customerForm").onsubmit=async e=>{e.preventDefault();try{await api("/customers/"+id,{method:"PUT",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});toast("Cliente atualizado.");go("customers")}catch(e){toast(e.message)}};
+
+ $("#customerEditor").scrollIntoView({behavior:"smooth",block:"start"});await Promise.all([renderPaymentNotes(id,gen),renderPromoCustomer(id,gen)])
+ }catch(e){toast(e.message)}
+}
+
+function ownedCard(o){
+ const days=Number(o.credited_days),period=Number(o.duration_days),daily=Number(o.daily_cents);
+ const more=days<period;
+ return `<article class="ownedCard">
+ <header><span class="parcel"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2 22 7v10l-10 5L2 17V7zM2 7l10 5 10-5M12 12v10M7 4.5l10 5V14"/></svg></span>
+ <div><small>${esc(o.category_name)} · Pedido #${esc(o.id)}</small><h2>${esc(o.product_name)}</h2></div></header>
+ ${daily?`<div class="ownedValues"><div><small>Por dia</small><b>${brl(daily/100)}</b></div><div><small>Resgatado</small><b>${brl(days*daily/100)}</b></div></div>
+ <div class="cycleLine"><span>Ciclo</span><strong>${days} de ${period} dias</strong></div><progress value="${days}" max="${period}"></progress>
+ <div class="nextPay"><div>${more?'Próximo resgate<small>Automático às 00h · Brasília</small>':'Ciclo concluído'} </div>${more?'<b data-countdown></b>':'✓'}</div>
+ <small>Crédito na carteira de teste</small>`:`<small>Ciclo de ${period} dias · Sem resgate diário</small>`}
+ </article>`;
+}
+async function renderOwned(c,t){
+ const current=()=>t===renderGeneration&&page==="owned";
+ const title='<h1 class="ownedTitle">Meus produtos</h1>';
+ c.innerHTML=title+blank("Carregando…");
+ try{
+  const rows=await api("/my-products");
+  if(!current())return;
+  c.innerHTML=title+(rows.length?'<div class="ownedGrid">'+rows.map(ownedCard).join("")+'</div>':blank("Você ainda não tem compras confirmadas."));
+  const clocks=$$("[data-countdown]");
+  if(!clocks.length)return;
+  const deadline=Date.now()+Date.parse(rows[0].next_midnight)-Date.parse(rows[0].server_time);
+  const tick=()=>{
+   if(!current())return;
+   const n=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+   const value=[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,"0")).join(":");
+   clocks.forEach(el=>el.textContent=value);
+   if(!n){stopStoreClock();renderOwned(c,t)}
+  };
+  stopStoreClock();shopClock=setInterval(tick,1000);tick();
+ }catch(e){if(current()){c.innerHTML=title+blank("Erro ao atualizar. Tentando novamente…");shopClock=setTimeout(()=>{if(current())renderOwned(c,t)},10000)}}
+}
