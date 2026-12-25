@@ -7,6 +7,7 @@ const bcrypt = require("bcryptjs");
 const helmet = require("helmet");
 const path = require("path");
 const crypto = require("crypto");
+const wallet = require("./wallet");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL?.includes("localhost") ? false : { rejectUnauthorized: false } });
@@ -88,6 +89,7 @@ async function init() {
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
     ('support_email',''),('currency','EUR'),('commission_rate','5')
     ON CONFLICT(setting_key) DO NOTHING`);
+  await wallet.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -276,6 +278,7 @@ app.put("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
 }));
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
+wallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
