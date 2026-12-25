@@ -282,3 +282,14 @@ body.client-mode{background:radial-gradient(ellipse at 20% 0%,#bfd7ff,#e8effc 52
 .ownedCard>small:last-child{text-align:center;font-size:12px}
 .cycleSummary{background:#eef5ff;color:#174388;border-radius:12px;padding:14px;font-size:14px;line-height:1.6;margin:10px 0}
 .customer-app .client-dock button span{white-space:normal;line-height:1.1}
+.client-quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.redeemBox{margin:0 0 20px}
+.redeemBox p,.redeemBox [role=status]{color:#445b7b;line-height:1.55;font-size:14px}
+.redeemBox [role=status]:not(:empty){padding:12px;background:#eff5ff;margin-top:12px;border-radius:12px}
+.redeemBox input{text-transform:uppercase}
+.attendance .wallet-actions{margin-top:16px}
+.attendance button:disabled{opacity:.85;cursor:default}
+.chat-form[hidden]{display:none}
+.client-chat-wrap .chat-messages{height:clamp(210px,43dvh,520px);overflow-y:auto}
+.chat-text{overflow-wrap:anywhere;white-space:pre-wrap}
+.chat-notice:not(:empty){padding:10px;height:auto}

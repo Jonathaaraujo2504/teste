@@ -20,7 +20,7 @@ function chatTime(value){return new Date(value).toLocaleString("pt-BR",{day:"2-d
 function chatFrame(admin=false){return `<div class="chat-frame"><div class="chat-header"><div class="chat-header-icon"><i class="ui-ico headset"></i></div><div class="chat-header-copy"><strong id="chatName">${admin?"Atendimento":"Equipe de suporte"}</strong><small id="chatStatus">Carregando…</small></div>${admin?'<button id="chatClose" class="btn hidden" type="button">Encerrar</button>':""}</div><div id="chatMessages" class="chat-messages" role="log" aria-live="polite"><div class="empty">Carregando mensagens…</div></div><div id="chatNotice" class="chat-notice" role="status"></div><form id="chatForm" class="chat-form"><textarea id="chatInput" aria-label="Mensagem" placeholder="Digite sua mensagem…" maxlength="2000" rows="2" required></textarea><button type="submit" class="primary" aria-label="Enviar mensagem">Enviar <span>➤</span></button></form></div>`}
 function paintChat(data,admin){
   if(!$("#chatMessages"))return;
-  const conversation=data.conversation;
+  const conversation=data.conversation||(!admin?{status:"open"}:null);
   if(!conversation)return;
   $("#chatName").textContent=admin?(conversation.name||"Cliente"):"Equipe de suporte";
   $("#chatStatus").textContent=conversation.status==="closed"?"Encerrado · envie uma mensagem para reabrir":"Atendimento aberto";
@@ -73,6 +73,11 @@ async function refreshChat(generation=chatGeneration){
   finally{if(generation===chatGeneration)chatRefreshBusy=false;}
 }
 function wireChatForm(admin){
+  $("#chatInput").onkeydown=e=>{
+    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.target.value.trim()){
+      e.preventDefault();$("#chatForm").requestSubmit();
+    }
+  };
   $("#chatForm").onsubmit=async e=>{
     e.preventDefault();if(chatBusy)return;
     const input=$("#chatInput"),body=input.value.trim(),gen=chatGeneration,id=selectedConversation;
@@ -82,9 +87,11 @@ function wireChatForm(admin){
       await api(admin?"/admin/support/"+id+"/messages":"/support/messages",{method:"POST",body:JSON.stringify({body})});
       if(gen!==chatGeneration||page!=="support"||id!==selectedConversation)return;
       if(input.value.trim()===body)input.value="";
-      await refreshChat(gen);
+      if(!chatRefreshBusy)await refreshChat(gen);
+      else if($("#chatNotice"))$("#chatNotice").textContent="Mensagem enviada.";
+
       if($("#chatMessages"))$("#chatMessages").scrollTop=$("#chatMessages").scrollHeight;
-    }catch(error){if(gen===chatGeneration)toast(error.message);}
+    }catch(error){if(gen===chatGeneration){toast(error.message);input.focus()}}
     finally{if(gen===chatGeneration){chatBusy=false;button.disabled=false;}}
   };
 }
@@ -101,21 +108,23 @@ async function changeConversationStatus(status){
   catch(e){toast(e.message)}
 }
 async function renderSupport(c){
+  stopChatPolling();
   const gen=chatGeneration,admin=user?.role==="admin";
   if(admin){
     c.innerHTML=`<div class="page-head"><div><h3>Suporte aos clientes</h3><p>Atendimentos e mensagens recebidas.</p></div></div><div class="support-inbox"><aside class="inbox-sidebar"><div class="inbox-heading"><h3>Conversas</h3><span>Atualização automática</span></div><div id="supportList"><div class="empty">Carregando…</div></div></aside><section id="supportDetail" class="support-detail"><div class="chat-empty"><span><i class="ui-ico headset"></i></span><strong>Selecione uma conversa</strong><p>Escolha um cliente para visualizar e responder.</p></div></section></div>`;
     $("#supportList").onclick=e=>{const b=e.target.closest("[data-conversation]");if(b)selectConversation(Number(b.dataset.conversation))};
-    chatTimer=setInterval(()=>refreshChat(),4000);
+    chatTimer=setInterval(()=>refreshChat(),2000);
     await refreshChat(gen);
   }else{
     c.innerHTML=`<section class="client-welcome"><div><p>Suporte e ajuda</p><h1>Atendimento</h1></div><button class="client-link" onclick="go('profile')">Voltar ›</button></section><div class="client-chat-wrap">${chatFrame(false)}</div><p class="chat-privacy">Esta conversa é privada entre você e a equipe de atendimento.</p>`;
-    $("#chatInput").disabled=true;$("#chatForm button").disabled=true;
-    try{
-      const d=await api("/support/open",{method:"POST"});
-      if(gen!==chatGeneration||page!=="support")return;
-      paintChat(d,false);$("#chatInput").disabled=false;$("#chatForm button").disabled=false;
-      wireChatForm(false);refreshSupportBadge();
-      chatTimer=setInterval(()=>refreshChat(),4000);
-    }catch(e){if(gen===chatGeneration)c.innerHTML=`<div class="panel empty"><b>Não foi possível abrir o atendimento</b>${esc(e.message)}<p><button class="btn" onclick="go('support')">Tentar novamente</button></p></div>`;}
+    if(user.preview){
+      paintChat({conversation:null,messages:[]},false);
+      $("#chatForm").hidden=true;
+      $("#chatNotice").textContent="Visualização do administrador. Entre como cliente para enviar mensagens.";
+      return;
+    }
+    wireChatForm(false);
+    chatTimer=setInterval(()=>refreshChat(),2000);
+    await refreshChat(gen);
   }
 }

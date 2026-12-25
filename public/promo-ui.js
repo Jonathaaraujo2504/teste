@@ -4,8 +4,8 @@ const promoEntries=d=>archiveSection("Movimentações promocionais",d.entries,["
 function promoHero(d){return `<section class="wallet-card"><div class="wallet-shape"></div><div class="wallet-top"><span>Crédito promocional disponível</span>${ico("wallet")}</div><strong class="wallet-value">${cash(d.balance_cents)}</strong><small>Use em compras na loja · não sacável</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="go('wallet')">${ico("wallet")} Carteira</button><button onclick="go('checkin')">${ico("calendar")} Check-in</button></div></section>`}
 async function renderPromoWallet(c,token){
  c.innerHTML=blank("Carregando…");try{const [d,old]=await Promise.all([api("/promo/me"),api("/archive/me").catch(()=>null)]);if(page!=="wallet"||token!==renderGeneration)return;
- c.innerHTML=head("Carteira","Créditos promocionais da loja.")+promoHero(d)+`<section class="panel archive-section"><h3>Resgatar cupom</h3><form id="promoRedeem"><div class="field"><label>Código do cupom promocional</label><input name="code" maxlength="40" required placeholder="Digite o código"></div><button class="primary" type="submit">Resgatar cupom</button></form></section>`+promoEntries(d)+legacyHero(old)+`<button class="btn" onclick="go('archive')">Consultar histórico anterior</button>`;
- submitLocked($("#promoRedeem"),async b=>{const r=await api("/promo/redeem",jsonOpts("POST",{code:b.code.trim()}));toast("Cupom resgatado: "+cash(r.amount_cents));go("wallet")});
+ c.innerHTML=head("Carteira","Créditos promocionais da loja.")+promoHero(d)+`${couponForm()}`+promoEntries(d)+legacyHero(old)+`<button class="btn" onclick="go('archive')">Consultar histórico anterior</button>`;
+ wireCoupon(token);
  }catch(e){if(page==="wallet"&&token===renderGeneration)c.innerHTML=blank(esc(e.message))}
 }
 async function renderPromoCoupons(container,token){try{const [rows,history]=await Promise.all([api("/promo/coupons"),api("/promo/redemptions")]);if(page!=="adminCoupons"||token!==renderGeneration||!container.isConnected)return;promoCouponRows=rows;
@@ -19,4 +19,40 @@ function promoCouponEditor(id){const x=promoCouponRows.find(r=>Number(r.id)===id
 async function renderPromoCustomer(cid,gen){const el=$("#promoCustomer");if(!el)return;try{const d=await api("/promo/customers/"+cid);if(page!=="customers"||gen!==renderGeneration||el!==$("#promoCustomer"))return;el.innerHTML=`<div class="legacy-balance"><div><small>Crédito promocional do cliente</small><strong>${cash(d.balance_cents)}</strong></div><span class="shop-chip">Não sacável</span></div><form id="promoAdjust" class="form-grid"><div class="field"><label>Operação</label><select name="action"><option value="credit">Adicionar crédito</option><option value="debit">Remover crédito</option></select></div><div class="field"><label>Valor (R$)</label><input type="number" name="amount" min="0.01" step="0.01" required></div><div class="field wide"><label>Motivo da alteração</label><input name="reason" minlength="5" maxlength="300" required></div><div class="wide"><button class="primary" type="submit">Atualizar crédito promocional</button></div></form>`+promoEntries(d);
  submitLocked($("#promoAdjust"),async b=>{await api("/promo/customers/"+cid,jsonOpts("POST",b));toast("Crédito atualizado.");await renderPromoCustomer(cid,gen)})
  }catch(e){if(el.isConnected)el.innerHTML=blank(esc(e.message))}
+}
+
+let pendingDiscount="";
+function couponForm(){
+ return `<section class="panel archive-section redeemBox"><h3>Resgatar cupom</h3>
+ <p>Cupons de crédito entram na carteira promocional. Descontos são aplicados ao comprar um produto.</p>
+ <form id="promoRedeem"><div class="field"><label for="couponInput">Código do cupom</label>
+ <input id="couponInput" name="code" maxlength="40" minlength="3" required autocomplete="off" placeholder="Digite seu código"></div>
+ <button class="primary" type="submit" ${user.preview?"disabled":""}>Resgatar cupom</button></form>
+ <div id="couponResult" role="status">${user.preview?"Entre com uma conta de cliente para resgatar.":""}</div></section>`
+}
+function wireCoupon(token){
+ const result=$("#couponResult");
+ submitLocked($("#promoRedeem"),async b=>{
+  result.textContent="Validando…";
+  try{
+   const r=await api("/promo/redeem",jsonOpts("POST",{code:b.code.trim()}));
+   if(token!==renderGeneration)return;
+   $("#promoRedeem").reset();
+   if(r.discount_cents){
+    pendingDiscount=r.code;
+    result.innerHTML=`Desconto de ${cash(r.discount_cents)}. O código será preenchido na próxima compra e validado ao criar o pedido. <button class="btn" onclick="go('products')">Ver loja</button>`;
+   }else{
+    toast("Cupom resgatado! + "+cash(r.amount_cents));
+    go(page);
+   }
+  }catch(e){if(token===renderGeneration)result.textContent=e.message}
+ });
+}
+async function renderCoupon(c,t){
+ c.innerHTML=couponForm()+'<section id="promoSummary"></section>';
+ wireCoupon(t);
+ try{
+  const d=await api("/promo/me");
+  if(t===renderGeneration)$("#promoSummary").innerHTML=promoHero(d)+promoEntries(d);
+ }catch(e){if(t===renderGeneration)$("#promoSummary").textContent=e.message}
 }
