@@ -8,7 +8,12 @@ const email=v=>{const s=text(v,254,"E-mail").toLowerCase();if(!/^[^\s@]+@[^\s@]+
 const nameFields=b=>({name:text(b?.name,80,"Nome"),surname:text(b?.surname??"",100,"Sobrenome",false),phone:text(b?.phone??"",40,"Telefone",false)});
 const password=v=>{if(typeof v!=="string"||v.length<8||Buffer.byteLength(v)>72)throw fail("A senha deve ter de 8 a 72 bytes.");return v};
 const brlPrice=v=>{const x=String(v??"").replace(",",".");if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(x)||Number(x)<=0)throw fail("Preço em reais inválido.");return Number(x).toFixed(2)};
-const productInput=b=>({name:text(b?.name,100,"Nome"),description:text(b?.description??"",2000,"Descrição",false),price:brlPrice(b?.price),stock:int(b?.stock,0,1000000,"Estoque"),duration:int(b?.duration_days,1,3650,"Duração"),category:id(b?.category_id),limit:int(b?.user_limit,1,100,"Limite por produto"),points:int(b?.game_points??0,0,10000,"Pontos por compra"),active:b?.active===true});
+function dailyCents(value=0){
+ const raw=String(value).trim().replace(",",".");
+ if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(raw))throw fail("Informe o valor diário com até duas casas decimais.");
+ return Math.round(Number(raw)*100);
+}
+const productInput=b=>({daily:dailyCents(b?.daily_amount),name:text(b?.name,100,"Nome"),description:text(b?.description??"",2000,"Descrição",false),price:brlPrice(b?.price),stock:int(b?.stock,0,1000000,"Estoque"),duration:int(b?.duration_days,1,3650,"Duração"),category:id(b?.category_id),limit:int(b?.user_limit,1,100,"Limite por produto"),points:int(b?.game_points??0,0,10000,"Pontos por compra"),active:b?.active===true});
 async function init(pool){
  await pool.query(`
  ALTER TABLE users ADD COLUMN IF NOT EXISTS surname TEXT NOT NULL DEFAULT '';
@@ -19,6 +24,7 @@ async function init(pool){
  );
  ALTER TABLE products ADD COLUMN IF NOT EXISTS shop_category_id INTEGER REFERENCES shop_categories(id);
  ALTER TABLE products ADD COLUMN IF NOT EXISTS credit_price INTEGER CHECK(credit_price>0);
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS daily_cents INTEGER NOT NULL DEFAULT 0 CHECK(daily_cents>=0);
  ALTER TABLE products ADD COLUMN IF NOT EXISTS duration_days INTEGER NOT NULL DEFAULT 30;
  ALTER TABLE products ADD COLUMN IF NOT EXISTS user_limit INTEGER NOT NULL DEFAULT 1;
  CREATE TABLE IF NOT EXISTS shop_orders (
@@ -50,10 +56,10 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail})
  const catInput=b=>({name:text(b?.name,80,"Nome"),description:text(b?.description??"",300,"Descrição",false),limit:int(b?.active_limit,1,100,"Limite por cliente"),active:b?.active===true});
  admin("post","/api/categories",async(r,s)=>{const p=catInput(r.body);s.status(201).json((await pool.query("INSERT INTO shop_categories(name,description,active_limit,active) VALUES($1,$2,$3,$4) RETURNING *",[p.name,p.description,p.limit,p.active])).rows[0])});
  admin("put","/api/categories/:id",async(r,s)=>{const p=catInput(r.body);const q=await pool.query("UPDATE shop_categories SET name=$1,description=$2,active_limit=$3,active=$4 WHERE id=$5 RETURNING *",[p.name,p.description,p.limit,p.active,id(r.params.id)]);if(!q.rowCount)throw fail("Categoria não encontrada.",404);s.json(q.rows[0])});
- auth("get","/api/products",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query(`SELECT p.id,p.name,p.description,p.price,p.stock,p.active,p.shop_category_id,p.duration_days,p.user_limit,p.game_points,c.name AS category_name,c.active_limit,c.active AS category_active
+ auth("get","/api/products",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query(`SELECT p.id,p.name,p.description,p.price,p.stock,p.active,p.shop_category_id,p.duration_days,p.daily_cents,p.user_limit,p.game_points,c.name AS category_name,c.active_limit,c.active AS category_active
  FROM products p LEFT JOIN shop_categories c ON c.id=p.shop_category_id ${a?"":"WHERE p.active=TRUE AND (c.active=TRUE OR p.shop_category_id IS NULL) AND p.price > 0"} ORDER BY p.created_at DESC`);s.json(q.rows)});
- admin("post","/api/products",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("INSERT INTO products(name,description,price,stock,active,shop_category_id,duration_days,user_limit,game_points) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit]);s.status(201).json(q.rows[0])});
- admin("put","/api/products/:id",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("UPDATE products SET name=$1,description=$2,price=$3,stock=$4,active=$5,shop_category_id=$6,duration_days=$7,user_limit=$8,game_points=$9 WHERE id=$10 RETURNING *",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,id(r.params.id)]);if(!q.rowCount)throw fail("Produto não encontrado.",404);s.json(q.rows[0])});
+ admin("post","/api/products",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("INSERT INTO products(name,description,price,stock,active,shop_category_id,duration_days,user_limit,game_points,daily_cents) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,p.daily]);s.status(201).json(q.rows[0])});
+ admin("put","/api/products/:id",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("UPDATE products SET name=$1,description=$2,price=$3,stock=$4,active=$5,shop_category_id=$6,duration_days=$7,user_limit=$8,game_points=$9,daily_cents=$10 WHERE id=$11 RETURNING *",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,p.daily,id(r.params.id)]);if(!q.rowCount)throw fail("Produto não encontrado.",404);s.json(q.rows[0])});
  auth("get","/api/orders",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query("SELECT "+orderColumns+",u.name AS customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC",a?[]:[uid(r)]);s.json(q.rows)});
  auth("get","/api/dashboard",async(r,s)=>{const a=r.session.user.role==="admin",u=uid(r);const filter=a?"":"WHERE user_id=$1",args=a?[]:[u];
   const [k,customers,recent,catalog]=await Promise.all([pool.query("SELECT COUNT(*) count,COUNT(*) FILTER(WHERE expires_at>NOW()) active FROM shop_orders "+filter,args),pool.query("SELECT COUNT(*) count FROM users WHERE role='customer'"),pool.query("SELECT "+orderColumns+",u.name customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC LIMIT 8",args),pool.query("SELECT COUNT(*) count FROM products")]);s.json({catalog:Number(catalog.rows[0].count),orders:Number(k.rows[0].count),active:Number(k.rows[0].active),customers:Number(customers.rows[0].count),recent:recent.rows})});

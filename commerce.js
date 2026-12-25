@@ -20,6 +20,12 @@ async function init(pool){await pool.query(`
  price_cents INTEGER NOT NULL CHECK(price_cents>0),discount_cents INTEGER NOT NULL CHECK(discount_cents>=0),total_cents INTEGER NOT NULL CHECK(total_cents>0),coupon_id INTEGER REFERENCES retail_coupons(id),request_id UUID NOT NULL,
  status TEXT NOT NULL DEFAULT 'pending_payment' CHECK(status IN('pending_payment','paid','cancelled')),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),paid_at TIMESTAMPTZ,expires_at TIMESTAMPTZ,payment_ref TEXT UNIQUE,reviewed_by INTEGER REFERENCES users(id),reviewed_at TIMESTAMPTZ,
  UNIQUE(user_id,request_id),CHECK(total_cents=price_cents-discount_cents));
+ ALTER TABLE retail_orders ADD COLUMN IF NOT EXISTS daily_cents INTEGER NOT NULL DEFAULT 0 CHECK(daily_cents>=0);
+ CREATE OR REPLACE VIEW purchased_cycles AS
+ SELECT id,user_id,product_name,category_name,paid_at,duration_days,daily_cents,
+   LEAST(duration_days,GREATEST(0,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date -
+     (paid_at AT TIME ZONE 'America/Sao_Paulo')::date)) AS credited_days
+ FROM retail_orders WHERE status='paid' AND paid_at IS NOT NULL;
  CREATE INDEX IF NOT EXISTS retail_orders_user ON retail_orders(user_id,status);
  CREATE INDEX IF NOT EXISTS retail_orders_coupon ON retail_orders(coupon_id,status);
  CREATE TABLE IF NOT EXISTS retail_checkin_config(id INTEGER PRIMARY KEY CHECK(id=1),active BOOLEAN NOT NULL DEFAULT FALSE,start_date DATE NOT NULL DEFAULT CURRENT_DATE,days INTEGER NOT NULL DEFAULT 7 CHECK(days BETWEEN 1 AND 90),opens TIME NOT NULL DEFAULT '00:00',closes TIME NOT NULL DEFAULT '23:59',CHECK(opens<closes));
@@ -37,6 +43,20 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  admin("get","/api/retail/coupons",async(r,s)=>s.json((await pool.query("SELECT c.*, c.valid_until::text AS valid_until,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='paid') AS uses,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='pending_payment') AS reserved FROM retail_coupons c ORDER BY c.id DESC")).rows));
  admin("post","/api/retail/coupons",async(r,s)=>s.status(201).json((await pool.query("INSERT INTO retail_coupons(code,discount_cents,max_uses,valid_until,active) VALUES($1,$2,$3,$4,$5) RETURNING *",couponInput(r.body))).rows[0]));
  admin("put","/api/retail/coupons/:id",async(r,s)=>{const a=couponInput(r.body);const v=await tx(pool,async c=>{const old=await c.query("SELECT id FROM retail_coupons WHERE id=$1 FOR UPDATE",[id(r.params.id)]);if(!old.rowCount)throw bad("Cupom não encontrado.",404);const used=await c.query("SELECT COUNT(*) AS n FROM retail_orders WHERE coupon_id=$1 AND status<>'cancelled'",[id(r.params.id)]);if(Number(used.rows[0].n)>a[2])throw bad("Limite menor que as utilizações já reservadas.");return (await c.query("UPDATE retail_coupons SET code=$1,discount_cents=$2,max_uses=$3,valid_until=$4,active=$5 WHERE id=$6 RETURNING *",[...a,id(r.params.id)])).rows[0]});s.json(v)});
+ customer("get","/api/my-products",async(r,s)=>{
+   const q=await pool.query(`
+     SELECT o.*,NOW() AS server_time,
+       ((NOW() AT TIME ZONE 'America/Sao_Paulo')::date+1)::timestamp
+         AT TIME ZONE 'America/Sao_Paulo' AS next_midnight
+     FROM (
+       SELECT id::text,user_id,product_name,category_name,paid_at,duration_days,daily_cents,credited_days
+       FROM purchased_cycles WHERE user_id=$1
+       UNION ALL
+       SELECT 'C-'||id,user_id,product_name,category_name,created_at,duration_days,0,0
+       FROM shop_orders WHERE user_id=$1
+     ) o ORDER BY paid_at DESC,id DESC`,[uid(r)]);
+   s.set('Cache-Control','no-store').json(q.rows);
+ });
  auth("get","/api/retail/orders",async(r,s)=>{const a=r.session.user.role==="admin";s.json((await pool.query("SELECT "+orderSelect+",u.name AS customer FROM retail_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC",a?[]:[uid(r)])).rows)});
  customer("post","/api/retail/orders",async(r,s)=>{const pid=id(r.body?.product_id),request=uuid(r.body?.request_id),coupon=r.body?.coupon?code(r.body.coupon):null;
  const result=await tx(pool,async c=>{
@@ -55,7 +75,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  let credit=0;
  if(r.body?.use_credit===true){credit=Math.min(await promo.lockWallet(c,uid(r)),price-discount-1);if(credit>0)await promo.change(c,uid(r),-credit,"purchase","Crédito reservado no pedido");}
  const allDiscount=discount+credit;
- return (await c.query("INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,coupon_id,request_id,credit_cents,game_points,loyalty_coupon_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *",[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,allDiscount,price-allDiscount,cid,request,credit,Number(p.game_points||0),lcid])).rows[0];
+ return (await c.query("INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,coupon_id,request_id,credit_cents,game_points,loyalty_coupon_id,daily_cents) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *",[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,allDiscount,price-allDiscount,cid,request,credit,Number(p.game_points||0),lcid,Number(p.daily_cents||0)])).rows[0];
  });s.status(201).json(result)});
  customer("post","/api/retail/orders/:id/cancel",async(r,s)=>{await tx(pool,async c=>{const q=await c.query("UPDATE retail_orders SET status='cancelled' WHERE id=$1 AND user_id=$2 AND status='pending_payment' RETURNING id,credit_cents",[id(r.params.id),uid(r)]);if(!q.rowCount)throw bad("Pedido não está pendente.",409);if(Number(q.rows[0].credit_cents)>0)await promo.change(c,uid(r),Number(q.rows[0].credit_cents),"refund","Cancelamento do pedido #"+q.rows[0].id)});s.json({ok:true})});
  admin("post","/api/retail/orders/:id/review",async(r,s)=>{const action=r.body?.action;if(!["paid","cancelled"].includes(action))throw bad("Ação inválida.");const result=await tx(pool,async c=>{
