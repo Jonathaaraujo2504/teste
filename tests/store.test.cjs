@@ -29,7 +29,7 @@ const call=(method,path,user,body={},params={})=>new Promise((resolve,reject)=>{
 (async()=>{
  const customer={id:2,role:"customer"},other={id:3,role:"customer"},administrator={id:1,role:"admin"};
  const body={product_id:5,request_id:"12345678-1234-1234-1234-123456789012"};
- assert.equal((await call("post","/api/orders",customer,body)).code,201);
+ assert.equal((await call("post","/api/orders",customer,body)).code,201); 
  assert.equal(state.wallet.get(2),70);assert.equal(state.product.stock,7);assert.equal(state.entries.length,1);
  assert.equal((await call("post","/api/orders",customer,body)).code,201);assert.equal(state.entries.length,1);
  const body2={...body,request_id:"12345678-1234-1234-1234-123456789013"};
