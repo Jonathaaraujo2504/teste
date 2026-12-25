@@ -3,7 +3,7 @@
 const TABLES={
  wallets:"promo_wallets",entries:"promo_wallet_entries",checkin:"promo_checkin_claims",
  redemptions:"promo_coupon_redemptions",coupons:"promo_coupons",withdrawals:"promo_withdrawals",
- orders:"orders",items:"order_items"
+ orders:"orders",items:"order_items",commissions:"commissions"
 };
 async function availableTables(db){
  const r=await db.query("SELECT "+Object.entries(TABLES).map(([key,name])=>"to_regclass('"+name+"') IS NOT NULL AS "+key).join(","));
@@ -41,14 +41,37 @@ async function balanceOverview(pool){
   return {tables:t,customers:r.rows};
  });
 }
+// Dedicated historical views for reconciliation. No financial actions are exposed.
+const ADMIN_SECTIONS={
+ checkin:{table:"checkin",sql:"SELECT c.id,u.name,u.email,c.claim_date::text AS claim_date,c.cycle_day,c.amount_cents FROM promo_checkin_claims c JOIN users u ON u.id=c.user_id ORDER BY c.id DESC LIMIT 500"},
+ coupons:{table:"coupons",sql:"SELECT c.id,c.code,c.mode,c.min_cents,c.max_cents,c.max_uses,c.active,c.created_at FROM promo_coupons c ORDER BY c.id DESC LIMIT 500"},
+ withdrawals:{table:"withdrawals",sql:"SELECT w.id,u.name,u.email,w.amount_cents,w.fee_cents,w.net_cents,w.status,w.created_at FROM promo_withdrawals w JOIN users u ON u.id=w.user_id ORDER BY CASE WHEN w.status='pending' THEN 0 ELSE 1 END,w.id DESC LIMIT 500"},
+ referrals:{sql:"SELECT u.id,u.name,u.email,u.referral_code,r.name AS referred_by_name,u.created_at FROM users u LEFT JOIN users r ON r.id=u.referred_by WHERE u.role='customer' ORDER BY u.id DESC LIMIT 500"},
+ commissions:{table:"commissions",sql:"SELECT c.id,u.name,c.order_id,c.amount,c.status,c.created_at FROM commissions c LEFT JOIN users u ON u.id=c.referrer_id ORDER BY c.id DESC LIMIT 500"}
+};
+async function adminSection(pool,section){
+ if(!Object.hasOwn(ADMIN_SECTIONS,section))return null;
+ return readOnly(pool,async(db,t)=>{
+  const spec=ADMIN_SECTIONS[section],available=!spec.table||t[spec.table];
+  if(!available)return {available:false,rows:[],limit:500};
+  const sql=section==="coupons"&&t.redemptions?spec.sql.replace("c.created_at FROM","c.created_at,(SELECT COUNT(*) FROM promo_coupon_redemptions r WHERE r.coupon_id=c.id) AS uses FROM"):spec.sql;
+  const r=await db.query(sql);
+  return {available:true,rows:r.rows,limit:500};
+ });
+}
 function install({app,pool,requireAuth,requireCustomer,requireAdmin}){
  const wrap=fn=>async(req,res,next)=>{try{await fn(req,res)}catch(e){next(e)}};
  app.get("/api/archive/me",requireAuth,requireCustomer,wrap(async(req,res)=>res.json(await customerArchive(pool,req.session.user.id))));
  app.get("/api/admin/archive",requireAuth,requireAdmin,wrap(async(req,res)=>res.json(await balanceOverview(pool))));
+ app.get("/api/admin/archive/section/:section",requireAuth,requireAdmin,wrap(async(req,res)=>{
+  const result=await adminSection(pool,req.params.section);
+  if(!result)return res.status(404).json({error:"Seção não encontrada."});
+  res.json(result);
+ }));
  app.get("/api/admin/archive/:id",requireAuth,requireAdmin,wrap(async(req,res)=>{
   const value=String(req.params.id);if(!/^\d{1,10}$/.test(value)||Number(value)<1||Number(value)>2147483647)return res.status(400).json({error:"Cliente inválido."});
   const found=await pool.query("SELECT id,name,surname,email FROM users WHERE id=$1 AND role='customer'",[Number(value)]);if(!found.rowCount)return res.status(404).json({error:"Cliente não encontrado."});
   res.json({...await customerArchive(pool,Number(value)),profile:found.rows[0]});
  }));
 }
-module.exports={install,customerArchive,balanceOverview,availableTables};
+module.exports={install,customerArchive,balanceOverview,availableTables,adminSection};
