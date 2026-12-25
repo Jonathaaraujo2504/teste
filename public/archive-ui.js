@@ -2,10 +2,9 @@
 const legacyMoney=n=>n===null||n===undefined?"Sem registro":new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(Number(n)/100);
 const legacyStatus=s=>({pending:"Pendente",paid:"Pago (registrado)",cancelled:"Cancelado",completed:"Concluído",shipped:"Enviado"}[s]||esc(s));
 const legacyEntry=k=>({checkin:"Check-in",coupon:"Cupom",withdrawal:"Solicitação de saque",refund:"Estorno"}[k]||esc(k));
-function legacyBanner(d){
- const balance=d?d.legacy_balance_cents:null;
- const display=balance===null||balance===undefined?(d?"Sem saldo antigo localizado":"Consultar saldo anterior"):legacyMoney(balance);
- return `<div class="legacy-banner"><div><small>Saldo registrado anteriormente · BRL</small><strong>${display}</strong><small>Separado dos créditos da loja; não convertido nem alterado.</small></div><button type="button" class="btn" onclick="go('archive')">Histórico anterior ›</button></div>`;
+function legacyHero(d){
+ const display=d?legacyMoney(d.legacy_balance_cents):"Consulta indisponível";
+ return `<section class="wallet-card"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo registrado em reais</span>${ico("wallet")}</div><strong class="wallet-value">${display}</strong><small>Registro anterior · somente consulta</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="go('archive')">${ico("orders")} Ver extrato anterior</button><button onclick="go('support')">${ico("headset")} Suporte</button></div></section>`;
 }
 const archiveSection=(title,rows,labels,mapper,available=true)=>`<section class="panel archive-section"><h3>${title}</h3>${!available?'<div class="empty">Tabela antiga não localizada neste banco.</div>':rows.length?table(labels,rows.map(mapper)):'<div class="empty">Nenhum registro localizado.</div>'}</section>`;
 function archiveDetail(d){
@@ -40,4 +39,26 @@ async function openArchive(id){
  try{const d=await api("/admin/archive/"+id);if(page!=="archive"||gen!==renderGeneration)return;
  $("#archiveDetail").innerHTML=`<div class="panel archive-detail"><div class="section-title"><h2>${esc(d.profile.name+" "+(d.profile.surname||""))}</h2><button class="btn" onclick="$('#archiveDetail').innerHTML=''">Fechar</button></div>${archiveDetail(d)}</div>`;$("#archiveDetail").scrollIntoView({behavior:"smooth",block:"start"});
  }catch(e){toast(e.message)}
+}
+
+const archiveAdminPages={
+ adminCheckin:{section:"checkin",title:"Check-in",headers:["Cliente","E-mail","Data","Dia do ciclo","Valor registrado"],row:x=>[esc(x.name),esc(x.email),esc(x.claim_date),esc(x.cycle_day),legacyMoney(x.amount_cents)]},
+ adminCoupons:{section:"coupons",title:"Cupons",headers:["Código","Tipo anterior","Valor mínimo","Valor máximo","Limite anterior","Usos registrados","Estado anterior"],row:x=>[esc(x.code),x.mode==="fixed"?"Fixo":"Variável",legacyMoney(x.min_cents),legacyMoney(x.max_cents),esc(x.max_uses),esc(x.uses??"—"),x.active?"Ativo (registro)":"Inativo"]},
+ adminWithdrawals:{section:"withdrawals",title:"Saques pendentes",headers:["Solicitação","Cliente","Data","Bruto","Taxa","Líquido","Estado registrado"],row:x=>["#"+esc(x.id),esc(x.name),dateTime(x.created_at),legacyMoney(x.amount_cents),legacyMoney(x.fee_cents),legacyMoney(x.net_cents),legacyStatus(x.status)]},
+ referral:{section:"referrals",title:"Indique e ganhe",headers:["Cliente","E-mail","Código anterior","Indicado por","Cadastro"],row:x=>[esc(x.name),esc(x.email),esc(x.referral_code||"—"),esc(x.referred_by_name||"—"),dateTime(x.created_at)]},
+ commissions:{section:"commissions",title:"Comissões",headers:["Registro","Cliente","Pedido","Valor original registrado","Estado","Data"],row:x=>["#"+esc(x.id),esc(x.name||"—"),"#"+esc(x.order_id),esc(x.amount),legacyStatus(x.status),dateTime(x.created_at)]}
+};
+async function renderArchiveAdmin(c,requested,token){
+ const same=()=>page===requested&&token===renderGeneration;
+ const spec=archiveAdminPages[requested];
+ if(user?.role!=="admin"){c.innerHTML=blank("Acesso restrito.");return}
+ c.innerHTML=blank("Consultando registros…");
+ try{
+  const d=await api("/admin/archive/section/"+spec.section);
+  if(!same())return;
+  c.innerHTML=head(spec.title,"Histórico anterior · somente consulta")+
+   (requested==="adminWithdrawals"?'<div class="legacy-banner"><div><strong>Solicitações anteriores</strong><small>Pendentes aparecem primeiro. Nenhuma aprovação ou cancelamento é executado nesta tela.</small></div></div>':"")+
+   archiveSection("Registros",d.rows,spec.headers,spec.row,d.available)+
+   '<p class="archive-note">Até 500 registros recentes. Nenhum dado foi alterado.</p>';
+ }catch(e){if(same())c.innerHTML=blank(esc(e.message)+'<p><button class="btn" onclick="render()">Tentar novamente</button></p>')}
 }
