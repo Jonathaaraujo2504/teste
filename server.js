@@ -7,7 +7,7 @@ const bcrypt = require("bcryptjs");
 const helmet = require("helmet");
 const path = require("path");
 const crypto = require("crypto");
-const wallet = require("./wallet");
+const store = require("./store");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL?.includes("localhost") ? false : { rejectUnauthorized: false } });
@@ -87,9 +87,9 @@ async function init() {
   `);
   await pool.query(`INSERT INTO site_settings(setting_key,setting_value) VALUES
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
-    ('support_email',''),('currency','EUR'),('commission_rate','5')
+    ('support_email',''),('currency','BRL')
     ON CONFLICT(setting_key) DO NOTHING`);
-  await wallet.init(pool);
+  await store.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -134,11 +134,11 @@ const isAdmin = user => adminEnabled && user?.role === "admin" && normalizeEmail
 const requireAuth = (req,res,next) => req.session.user ? next() : res.status(401).json({error:"Faça login para continuar."});
 const requireAdmin = (req,res,next) => isAdmin(req.session.user) && req.session.adminVersion === adminVersion
   ? next() : res.status(403).json({error:"Acesso restrito ao administrador."});
-const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:isAdmin(u)?"admin":"customer",referralCode:u.referral_code});
+const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:isAdmin(u)?"admin":"customer"});
 
 // Invalidar sessões administrativas antigas e sessões de clientes promovidos a admin.
 // A versão é guardada apenas no servidor; nenhuma senha é enviada ao navegador.
-app.use("/api", (req,res,next) => {
+app.use("/api", asyncRoute(async (req,res,next) => {
   res.set("Cache-Control", "no-store");
   const user = req.session.user;
   if (user && ((user.role === "admin" && (!isAdmin(user) || req.session.adminVersion !== adminVersion)) ||
@@ -146,12 +146,18 @@ app.use("/api", (req,res,next) => {
     delete req.session.user;
     delete req.session.adminVersion;
   }
+  if(req.session.user?.role==="customer"){
+    const r=await pool.query("SELECT id,role,name,email,auth_version FROM users WHERE id=$1",[req.session.user.id]);const current=r.rows[0];
+    if(!current||current.role!=="customer"||req.session.authVersion!==current.auth_version){delete req.session.user;delete req.session.authVersion;}
+    else{req.session.user.name=current.name;req.session.user.email=current.email;}
+  }
   next();
-});
+}));
 function startSession(req,res,user,status=200) {
   req.session.regenerate(err => {
     if (err) return res.status(500).json({error:"Não foi possível iniciar sessão."});
     req.session.user = cleanUser(user);
+    req.session.authVersion = Number(user.auth_version||0);
     if (isAdmin(user)) req.session.adminVersion = adminVersion;
     req.session.save(err => {
       if (err) return res.status(500).json({error:"Não foi possível salvar a sessão. Tente novamente."});
@@ -162,37 +168,33 @@ function startSession(req,res,user,status=200) {
 
 app.get("/api/health", (req,res) => res.json({ok:true, app:"TESTE"}));
 app.get("/api/site-config", asyncRoute(async(req,res)=>{
-  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings");
+  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email')");
   res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
 }));
 app.get("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings ORDER BY setting_key");
+  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email') ORDER BY setting_key");
   res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
 }));
 app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const {site_name,site_description,support_email,currency,commission_rate}=req.body;
-  const rate=Number(commission_rate);
+  const {site_name,site_description,support_email}=req.body;
   if(!String(site_name||'').trim() || String(site_name).length>60) return res.status(400).json({error:"Informe um nome de loja com até 60 caracteres."});
-  if(!Number.isFinite(rate)||rate<0||rate>100) return res.status(400).json({error:"A comissão deve estar entre 0 e 100%."});
-  if(!["EUR","BRL","USD"].includes(currency)) return res.status(400).json({error:"Moeda inválida."});
   if(support_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(support_email)) return res.status(400).json({error:"E-mail de suporte inválido."});
-  const values={site_name:String(site_name).trim(),site_description:String(site_description||'').trim().slice(0,180),support_email:String(support_email||'').trim(),currency,commission_rate:String(rate)};
+  const values={site_name:String(site_name).trim(),site_description:String(site_description||'').trim().slice(0,180),support_email:String(support_email||'').trim()};
   const client=await pool.connect();
   try { await client.query("BEGIN"); for(const [k,v] of Object.entries(values)) await client.query("INSERT INTO site_settings(setting_key,setting_value) VALUES($1,$2) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",[k,v]); await client.query("COMMIT"); res.json(values); }
   catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
 }));
 app.post("/api/register", asyncRoute(async(req,res)=>{
-  const {name,password,referralCode} = req.body;
+  const {name,surname="",phone="",password} = req.body;
   const email = normalizeEmail(req.body.email);
-  if(!name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"") || (password||"").length<8)
+  if(typeof name!=="string"||!name.trim()||name.trim().length>80||typeof surname!=="string"||surname.length>100||typeof phone!=="string"||phone.length>40||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"")||typeof password!=="string"||password.length<8||Buffer.byteLength(password)>72)
     return res.status(400).json({error:"Informe nome, e-mail válido e senha com pelo menos 8 caracteres."});
   if (ADMIN_EMAIL && email === ADMIN_EMAIL) return res.status(409).json({error:"Este e-mail já está reservado. Use a opção Entrar."});
-  const ref = referralCode ? await pool.query("SELECT id FROM users WHERE referral_code=$1",[referralCode.trim().toUpperCase()]) : {rows:[]};
   const code = require("crypto").randomBytes(4).toString("hex").toUpperCase();
   try {
     const hash=await bcrypt.hash(password,12);
-    const result=await pool.query("INSERT INTO users(name,email,password_hash,referral_code,referred_by) VALUES($1,$2,$3,$4,$5) RETURNING *",
-      [name.trim(),email.toLowerCase(),hash,code,ref.rows[0]?.id||null]);
+    const result=await pool.query("INSERT INTO users(name,email,password_hash,referral_code,surname,phone) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
+      [name.trim(),email,hash,code,surname.trim(),phone.trim()]);
     startSession(req,res,result.rows[0],201);
   } catch(e) { if(e.code==="23505") return res.status(409).json({error:"Este e-mail já está cadastrado."}); throw e; }
 }));
@@ -205,80 +207,9 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
 
-app.get("/api/dashboard",requireAuth,asyncRoute(async(req,res)=>{
-  const admin=req.session.user.role==="admin";
-  const uid=req.session.user.id;
-  const [sales,orders,customers,commission,recent]=await Promise.all([
-    pool.query(`SELECT COALESCE(SUM(total),0) total FROM orders ${admin?"":"WHERE user_id=$1"}`,admin?[]:[uid]),
-    pool.query(`SELECT COUNT(*) count FROM orders ${admin?"":"WHERE user_id=$1"}`,admin?[]:[uid]),
-    pool.query("SELECT COUNT(*) count FROM users WHERE role='customer'"),
-    pool.query(`SELECT COALESCE(SUM(amount),0) total FROM commissions WHERE referrer_id=$1`,[uid]),
-    pool.query(`SELECT o.id,o.total,o.status,o.created_at,u.name customer FROM orders o LEFT JOIN users u ON u.id=o.user_id ${admin?"":"WHERE o.user_id=$1"} ORDER BY o.created_at DESC LIMIT 8`,admin?[]:[uid])
-  ]);
-  res.json({sales:sales.rows[0].total,orders:orders.rows[0].count,customers:customers.rows[0].count,commission:commission.rows[0].total,recent:recent.rows});
-}));
-app.get("/api/products",requireAuth,asyncRoute(async(req,res)=>{
-  const r=await pool.query(`SELECT * FROM products ${req.session.user.role==="admin"?"":"WHERE active=TRUE"} ORDER BY created_at DESC`);
-  res.json(r.rows);
-}));
-app.post("/api/products",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const {name,description="",price,stock=0}=req.body;
-  if(!name?.trim() || !Number.isFinite(Number(price)) || Number(price)<0 || !Number.isInteger(Number(stock)) || Number(stock)<0) return res.status(400).json({error:"Confira nome, preço e estoque."});
-  const r=await pool.query("INSERT INTO products(name,description,price,stock) VALUES($1,$2,$3,$4) RETURNING *",[name.trim(),description,price,stock]);res.status(201).json(r.rows[0]);
-}));
-app.put("/api/products/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const {name,description="",price,stock=0,active=true}=req.body;
-  const r=await pool.query("UPDATE products SET name=$1,description=$2,price=$3,stock=$4,active=$5 WHERE id=$6 RETURNING *",[name,description,price,stock,active,req.params.id]);
-  if(!r.rowCount)return res.status(404).json({error:"Produto não encontrado."});res.json(r.rows[0]);
-}));
-app.delete("/api/products/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  await pool.query("UPDATE products SET active=FALSE WHERE id=$1",[req.params.id]);res.json({ok:true});
-}));
-app.post("/api/orders",requireAuth,asyncRoute(async(req,res)=>{
-  const items=req.body.items;
-  if(!Array.isArray(items)||!items.length)return res.status(400).json({error:"Adicione produtos ao pedido."});
-  const client=await pool.connect();
-  try {
-    await client.query("BEGIN");
-    let total=0, lines=[];
-    for(const item of items){
-      const qty=Number(item.quantity);
-      if(!Number.isInteger(qty)||qty<1||qty>100)throw new Error("Quantidade inválida.");
-      const p=await client.query("SELECT * FROM products WHERE id=$1 AND active=TRUE FOR UPDATE",[item.productId]);
-      if(!p.rowCount||p.rows[0].stock<qty)throw new Error("Produto indisponível ou estoque insuficiente.");
-      const product=p.rows[0]; total+=Number(product.price)*qty; lines.push({product,qty});
-      await client.query("UPDATE products SET stock=stock-$1 WHERE id=$2",[qty,product.id]);
-    }
-    const o=await client.query("INSERT INTO orders(user_id,total) VALUES($1,$2) RETURNING *",[req.session.user.id,total]);
-    for(const l of lines)await client.query("INSERT INTO order_items(order_id,product_id,product_name,quantity,unit_price) VALUES($1,$2,$3,$4,$5)",[o.rows[0].id,l.product.id,l.product.name,l.qty,l.product.price]);
-    const buyer=await client.query("SELECT referred_by FROM users WHERE id=$1",[req.session.user.id]);
-    const cfg=await client.query("SELECT setting_value FROM site_settings WHERE setting_key='commission_rate'");
-    const commissionRate=Number(cfg.rows[0]?.setting_value ?? 5)/100;
-    if(buyer.rows[0].referred_by && commissionRate>0)await client.query("INSERT INTO commissions(referrer_id,order_id,amount) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[buyer.rows[0].referred_by,o.rows[0].id,total*commissionRate]);
-    await client.query("COMMIT");res.status(201).json(o.rows[0]);
-  }catch(e){await client.query("ROLLBACK");res.status(400).json({error:e.message});}finally{client.release();}
-}));
-app.get("/api/customers",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{const r=await pool.query("SELECT id,name,email,referral_code,created_at FROM users WHERE role='customer' ORDER BY created_at DESC");res.json(r.rows);}));
-app.get("/api/orders",requireAuth,asyncRoute(async(req,res)=>{
- const admin=req.session.user.role==="admin";const r=await pool.query(`SELECT o.*,u.name customer FROM orders o LEFT JOIN users u ON u.id=o.user_id ${admin?"":"WHERE o.user_id=$1"} ORDER BY o.created_at DESC`,admin?[]:[req.session.user.id]);res.json(r.rows);
-}));
-app.patch("/api/orders/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
- const allowed=["pending","paid","shipped","completed","cancelled"];if(!allowed.includes(req.body.status))return res.status(400).json({error:"Status inválido."});
- const r=await pool.query("UPDATE orders SET status=$1 WHERE id=$2 RETURNING *",[req.body.status,req.params.id]);if(!r.rowCount)return res.status(404).json({error:"Pedido não encontrado."});res.json(r.rows[0]);
-}));
-app.get("/api/commissions",requireAuth,asyncRoute(async(req,res)=>{
- const r=await pool.query("SELECT c.*,o.total order_total FROM commissions c LEFT JOIN orders o ON o.id=c.order_id WHERE c.referrer_id=$1 ORDER BY c.created_at DESC",[req.session.user.id]);res.json(r.rows);
-}));
-app.get("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
- const r=await pool.query("SELECT id,name,email,referral_code,created_at FROM users WHERE id=$1",[req.session.user.id]);res.json(r.rows[0]);
-}));
-app.put("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
- const {name}=req.body;if(!name?.trim())return res.status(400).json({error:"Informe seu nome."});
- const r=await pool.query("UPDATE users SET name=$1 WHERE id=$2 RETURNING id,name,email,role,referral_code",[name.trim(),req.session.user.id]);req.session.user={...req.session.user,name:r.rows[0].name};res.json(r.rows[0]);
-}));
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
-wallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
@@ -359,6 +290,7 @@ app.patch("/api/admin/support/:id",requireAuth,requireAdmin,asyncRoute(async(req
   const r=await pool.query("UPDATE support_conversations SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING id,status,updated_at",[req.body.status,conversation.id]);
   res.json(r.rows[0]);
 }));
+app.use("/api", (req,res)=>res.status(404).json({error:"Função não disponível nesta versão de loja."}));
 app.get(["/admin","/admin.html"], (req,res)=>res.redirect("/"));
 app.use(express.static(path.join(__dirname,"public")));
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
