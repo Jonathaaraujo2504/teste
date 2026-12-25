@@ -22,3 +22,29 @@ Node.js 20+, PostgreSQL, DATABASE_URL, SESSION_SECRET, ADMIN_EMAIL, ADMIN_PASSWO
 
 ## Correção BRL 3.1
 A interface agora exibe R$ 0,00 quando todas as tabelas históricas necessárias estão disponíveis e não há registros da conta. Valores registrados continuam intactos; consultas indisponíveis ou dados incompletos não são tratados como zero. O backend é o mesmo BRL-3 já testado no Railway, portanto /api/version continua retornando BRL-3. Nenhum dado foi alterado.
+
+## BRL 3.2 — pedidos, descontos, check-in e conciliação
+
+A versão preserva a base e layout BRL 3.1. As novas tabelas retail_* são criadas automaticamente na inicialização; não há migração de saldos, nem remoção ou conversão de registros antigos. Teste primeiro em uma cópia do PostgreSQL.
+
+- **Comprar:** cria um pedido em reais com valor calculado pelo servidor. Cupom opcional de desconto fixo, de uso único por cliente, limite global e validade. Cupom fica reservado enquanto o pedido aguarda pagamento; cancelamento libera a reserva. O carrinho não debita o saldo histórico. O cliente consulta instruções no suporte e o pagamento é realizado fora do site. O admin deve conferir o comprovante no provedor de pagamentos, informar o valor exato recebido e referência externa única para confirmar. A confirmação consome estoque e inicia a validade; não há reserva de estoque antes da confirmação. Pedidos não pagos podem ser cancelados. Menus de pedidos antigos continuam consultáveis.
+- **Cupons:** formulário de criação/edição/ativação de descontos em reais, com limite, validade, usos e reservas. Cupons da antiga carteira permanecem somente históricos, sem reconversão.
+- **Check-in:** início do ciclo, duração em dias, abertura/fechamento no horário de Brasília e ativação. Uma participação por cliente/dia. Sem bônus, resgate ou valor monetário. Histórico antigo preservado.
+- **Clientes:** o editor mostra saldo histórico e conciliação de pagamentos de pedidos efetivamente pagos. Corrija valores registrados de recebimento com referência externa e motivo; o registro é imutável, com valores antes/depois, admin e data. Uma correção não sobrescreve saldos antigos, não altera o preço do pedido, não gera dinheiro sacável e não executa estornos.
+- Nenhum gateway, conta bancária ou Pix automático foi integrado. A conferência de pagamento e de documentos é manual e depende de confirmação externa real do comerciante.
+
+### Publicação
+Faça backup do banco. Substitua os arquivos na raiz e em public, incluindo os novos commerce.js e public/commerce-ui.js. Aguarde o deploy ativo. /api/version deve indicar BRL-3.2 e cabeçalho/rodapé BRL 3.2. Atualize o navegador (Ctrl+F5).
+Os testes npm test usam banco simulado e verificações estáticas. Não são um teste real do PostgreSQL, gateway, nem implantação no Railway.
+
+## BRL 3.2 — revisão de cupons, check-in e carteira promocional
+
+Esta revisão mantém o número BRL 3.2 e o layout original. É uma atualização integral: substitua todos os arquivos, incluindo os novos `promo.js` e `public/promo-ui.js`. As tabelas `promo_*` e colunas novas são criadas automaticamente; não alteram saldos ou extratos anteriores. As descrições de limitações das versões antigas acima não se aplicam aos novos créditos promocionais.
+
+- Administração > Cupons: descontos no checkout e cupons de crédito promocional editáveis, com valor fixo (mínimo = máximo) ou aleatório entre dois valores, validade, limite global, um resgate por cliente e histórico.
+- Administração > Check-in: ciclo, dias, horário de Brasília e uma recompensa diária configurável em crédito promocional.
+- Clientes > Ver / editar: adicione ou retire crédito promocional com motivo e histórico de movimentações. Saldo histórico e registros de pagamentos continuam separados.
+- Cliente > Carteira: resgate os cupons de crédito; acompanhe o saldo e o extrato. O crédito é benefício promocional utilizável na loja, não tem saque ou transferência.
+- Cliente > Produtos > Comprar: cupom de desconto opcional e opção de usar o crédito promocional disponível, mantendo pelo menos R$ 0,01 pendente para conferência externa. Crédito é reservado no pedido e devolvido no cancelamento; a compra permanece pendente até confirmação manual. Sem integração de pagamentos automáticos.
+- Não foram implementados saques ou comissões novas: os registros anteriores permanecem consultáveis.
+- npm test valida a lógica por simulação e testes estáticos; o fluxo visual foi verificado em uma prévia com dados fictícios. Não houve teste com PostgreSQL real nem deploy no Railway. Faça backup e valide em banco de teste antes de substituir a produção.

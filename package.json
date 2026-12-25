@@ -1,13 +1,13 @@
 {
   "name": "teste-vendas",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "Catálogo de produtos em reais",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node tests/store.test.cjs && node tests/archive.test.cjs && node tests/ui.test.cjs"
+    "test": "node tests/store.test.cjs && node tests/archive.test.cjs && node tests/ui.test.cjs && node tests/commerce.test.cjs && node tests/promo.test.cjs"
   },
   "engines": {
     "node": ">=20"

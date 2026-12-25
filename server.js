@@ -1,3 +1,5 @@
+const commerce=require("./commerce");
+const promo=require("./promo");
 require("dotenv").config();
 const express = require("express");
 const session = require("express-session");
@@ -91,6 +93,8 @@ async function init() {
     ('support_email',''),('currency','BRL')
     ON CONFLICT(setting_key) DO NOTHING`);
   await store.init(pool);
+  await commerce.init(pool);
+  await promo.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -206,13 +210,15 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
-app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3"}));
+app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.2"}));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
 
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
 store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
