@@ -2,12 +2,12 @@
   "name": "teste-vendas",
   "version": "1.0.0",
   "private": true,
-  "description": "Plataforma de vendas TESTE - pronta para Railway",
+  "description": "Loja de produtos e cr\u00e9ditos n\u00e3o sac\u00e1veis",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node tests/wallet.test.js"
+    "test": "node tests/store.test.cjs"
   },
   "engines": {
     "node": ">=20"
