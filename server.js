@@ -206,6 +206,7 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
+app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3"}));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
 
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
@@ -294,8 +295,8 @@ app.patch("/api/admin/support/:id",requireAuth,requireAdmin,asyncRoute(async(req
 }));
 app.use("/api", (req,res)=>res.status(404).json({error:"Função não disponível nesta versão de loja."}));
 app.get(["/admin","/admin.html"], (req,res)=>res.redirect("/"));
-app.use(express.static(path.join(__dirname,"public")));
-app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
+app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:false,setHeaders:res=>res.setHeader("Cache-Control","no-store")}));
+app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
 init().then(()=>app.listen(PORT,"0.0.0.0",()=>console.log(`TESTE rodando na porta ${PORT}`))).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});

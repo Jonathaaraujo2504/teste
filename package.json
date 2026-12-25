@@ -1,8 +1,8 @@
 {
   "name": "teste-vendas",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
-  "description": "Loja de produtos e cr\u00e9ditos n\u00e3o sac\u00e1veis",
+  "description": "Catálogo de produtos em reais",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
