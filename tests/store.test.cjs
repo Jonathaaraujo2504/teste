@@ -16,3 +16,5 @@ assert(!routes.has("post:/api/orders"));assert(!routes.has("post:/api/customers/
  assert.equal(result.price,"120.50");assert.match(calls[0][0],/INSERT INTO products\(name,description,price,/);
  assert.equal(calls[0][1][2],"120.50");console.log("PASS: real prices, validation, admin-only setup; points per product; no automatic payment operations");
 })().catch(e=>{console.error(e);process.exitCode=1});
+for(const [raw,n] of [["0,50",50],["3.50",350],[0,0]])assert.equal(store.productInput({...base,daily_amount:raw}).daily,n);
+for(const raw of ["-1","1.999","1e3",""])assert.throws(()=>store.productInput({...base,daily_amount:raw}));

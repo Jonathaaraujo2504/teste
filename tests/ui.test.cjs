@@ -27,3 +27,11 @@ const commerceUI=fs.readFileSync('public/commerce-ui.js','utf8');assert.match(ht
 assert.match(html,/promo-ui\.js/);assert.match(fs.readFileSync("public/promo-ui.js","utf8"),/não sacável/i);assert.match(commerceUI,/name="reward"/);assert.match(commerceUI,/use_credit/);
 
 assert.match(html,/data-page="adminGame"/);assert.match(html,/data-page="game"/);assert.match(html,/Painel ADM/);assert.match(html,/Ver loja como cliente/);assert.match(fs.readFileSync("public/game-ui.js","utf8"),/Regras e chances/);
+const product={id:1,product_name:'Produto <teste>',category_name:'Teste',daily_cents:350,duration_days:2};
+vm.runInContext(fs.readFileSync('public/app.js','utf8').split('async function api')[0]+fs.readFileSync('public/store-ui.js','utf8'),context);
+context.product=product;
+const card=days=>vm.runInContext('ownedCard({...product,credited_days:'+days+'})',context);
+assert.match(card(0),/data-countdown/);
+assert.match(card(1),/Produto &lt;teste&gt;/);
+assert.match(card(2),/7,00/);
+assert.doesNotMatch(card(2),/data-countdown/);
