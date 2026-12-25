@@ -82,7 +82,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail})
    if(Number(counts.product_count)>=p.user_limit||Number(counts.category_count)>=p.active_limit)throw fail("Limite de produtos ativos atingido. Aguarde o fim da validade.",409);
    const o=(await c.query("INSERT INTO shop_orders(user_id,product_id,product_name,category_id,category_name,credit_price,duration_days,request_id,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+($7::integer*INTERVAL '24 hours')) RETURNING *",[uid(r),p.id,p.name,p.shop_category_id,p.category_name,p.credit_price,p.duration_days,request])).rows[0];
    await walletChange(c,uid(r),-p.credit_price,"purchase","Compra: "+p.name,o.id,uid(r));await c.query("UPDATE products SET stock=stock-1 WHERE id=$1",[p.id]);return o;
-  });s.status(201).json(result)
+  });s.status(201).json(result) 
  });
  auth("get","/api/dashboard",async(r,s)=>{const a=r.session.user.role==="admin",u=uid(r);const filter=a?"":"WHERE user_id=$1",args=a?[]:[u];
   const [k,customers,recent]=await Promise.all([pool.query("SELECT COALESCE(SUM(credit_price),0) total,COUNT(*) count,COUNT(*) FILTER(WHERE expires_at>NOW()) active FROM shop_orders "+filter,args),pool.query("SELECT COUNT(*) count FROM users WHERE role='customer'"),pool.query("SELECT "+orderColumns+",u.name customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC LIMIT 8",args)]);s.json({sales:Number(k.rows[0].total),orders:Number(k.rows[0].count),active:Number(k.rows[0].active),customers:Number(customers.rows[0].count),recent:recent.rows})});
