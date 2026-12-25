@@ -1,0 +1,49 @@
+const assert=require("node:assert/strict"),c=require("../commerce");
+assert.equal(c.cents("1,29"),129);assert.equal(c.cents("122.00"),12200);assert.throws(()=>c.cents("-1"));assert.throws(()=>c.cents("0.001"));assert.throws(()=>c.checkedDiscount(100,100));
+assert.deepEqual(c.couponInput({code:"abc-1",discount:"1.50",max_uses:"2",valid_until:"2027-01-30",active:true}),["ABC-1",150,2,"2027-01-30",true]);
+assert.throws(()=>c.couponInput({code:"bad",discount:"0",max_uses:1,valid_until:"2027-01-30"}));
+const routes=new Map(),app={};for(const m of ["get","post","put"])app[m]=(path,...h)=>routes.set(m+":"+path,h);
+const auth=()=>{},admin=()=>{},customer=()=>{};let resultOrder=null,stock=4,claims=0,previousNote=null;
+const rows=r=>({rows:r,rowCount:r.length});
+async function query(sql,args=[]){
+ if(/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql))return rows([]);
+ if(sql.startsWith("SELECT id FROM users WHERE"))return rows([{id:2}]);
+ if(sql.startsWith("SELECT * FROM retail_orders WHERE user_id="))return rows(resultOrder&&resultOrder.request_id===args[1]?[resultOrder]:[]);
+ if(sql.startsWith("SELECT p.*"))return rows([{id:3,name:"Produto",price:"122.00",stock,active:true,shop_category_id:null,duration_days:30,user_limit:1}]);
+ if(sql.startsWith("SELECT COUNT(*) FILTER"))return rows([{products:0,categories:0}]);
+ if(sql.startsWith("SELECT * FROM retail_coupons"))return rows([{id:6,max_uses:1,discount_cents:129}]);
+ if(sql.startsWith("SELECT COUNT(*) AS n,COUNT(*)"))return rows([{n:resultOrder?1:0,personal:0}]);
+ if(sql.startsWith("INSERT INTO retail_orders")){resultOrder={id:1,user_id:args[0],product_id:args[1],total_cents:args[8],discount_cents:args[7],status:"pending_payment",request_id:args[10]};return rows([resultOrder])}
+ if(sql.startsWith("SELECT * FROM retail_orders WHERE id="))return rows(resultOrder?[resultOrder]:[]);
+ if(sql.startsWith("UPDATE products SET stock=stock-1")){stock--;return rows([{id:3}])}
+ if(sql.startsWith("UPDATE retail_orders SET status='paid'")){resultOrder.status="paid";return rows([resultOrder])}
+ if(sql.startsWith("SELECT id FROM retail_checkin_config"))return rows([{id:1}]);
+ if(sql.startsWith("SELECT active,start_date"))return rows([{active:true,cycle_day:1,days:7,now_time:"12:00",opens:"00:00",closes:"23:59",today:"2026-12-25"}]);
+ if(sql.startsWith("INSERT INTO retail_checkins"))return rows(claims++?[]:[{id:1}]);
+ if(sql.startsWith("SELECT id,total_cents FROM retail_orders"))return rows(resultOrder&&resultOrder.status==="paid"&&args[1]===2?[resultOrder]:[]);
+ if(sql.startsWith("SELECT new_cents FROM retail_payment_corrections"))return rows(previousNote?[previousNote]:[]);
+ if(sql.startsWith("INSERT INTO retail_payment_corrections")){previousNote={old_cents:args[2],new_cents:args[3]};return rows([previousNote])}
+ throw Error("Unexpected SQL "+sql);
+}
+c.install({app,pool:{query,connect:async()=>({query,release(){}})},requireAuth:auth,requireAdmin:admin,requireCustomer:customer});
+const get=(m,p)=>routes.get(m+":"+p);
+assert.equal(get("post","/api/retail/coupons")[1],admin);
+assert.equal(get("post","/api/retail/orders")[1],customer);
+assert.equal(get("post","/api/retail/orders/:id/review")[1],admin);
+assert.equal(get("put","/api/retail/checkin")[1],admin);
+assert.equal(get("post","/api/retail/customers/:id/payments")[1],admin);
+const call=(m,p,body={},params={},actor=2)=>new Promise((resolve,reject)=>{let code=200;const r={body,params,session:{user:{id:actor,role:actor===1?"admin":"customer"}}};const s={status(n){code=n;return this},json(b){resolve({code,body:b})}};Promise.resolve(get(m,p).at(-1)(r,s,reject)).catch(reject)});
+(async()=>{
+ const body={product_id:3,coupon:"abc-1",request_id:"12345678-1234-1234-1234-123456789012"};
+ let out=await call("post","/api/retail/orders",body);assert.equal(out.code,201);assert.equal(out.body.total_cents,12071);assert.equal(out.body.status,"pending_payment");assert.equal(stock,4);
+ out=await call("post","/api/retail/orders",body);assert.equal(out.body.id,1);
+ out=await call("post","/api/retail/orders",{...body,request_id:"12345678-1234-1234-1234-123456789013"});assert.equal(out.code,409);
+ out=await call("post","/api/retail/orders/:id/review",{action:"paid",received:"120.71",payment_ref:"receipt1",verified:false},{id:1},1);assert.equal(out.code,400);assert.equal(stock,4);
+ out=await call("post","/api/retail/orders/:id/review",{action:"paid",received:"120.71",payment_ref:"receipt1",verified:true},{id:1},1);assert.equal(out.code,200);assert.equal(out.body.status,"paid");assert.equal(stock,3);
+ out=await call("post","/api/retail/orders/:id/review",{action:"paid",received:"120.71",payment_ref:"receipt1",verified:true},{id:1},1);assert.equal(out.code,409);assert.equal(stock,3);
+ out=await call("post","/api/retail/checkin/me");assert.equal(out.code,200);out=await call("post","/api/retail/checkin/me");assert.equal(out.code,409);
+ const correction={order_id:1,amount:"120.70",document_ref:"receipt-audit",reason:"Divergência documentada",verified:true};
+ out=await call("post","/api/retail/customers/:id/payments",correction,{id:5},1);assert.equal(out.code,404);
+ out=await call("post","/api/retail/customers/:id/payments",correction,{id:2},1);assert.equal(out.body.old_cents,12071);assert.equal(out.body.new_cents,12070);assert.equal(resultOrder.total_cents,12071);
+ console.log("PASS: pending purchase, centavos discount, coupon limits, idempotency, external payment review, stock, check-in uniqueness, client-scoped audit");
+})().catch(e=>{console.error(e);process.exitCode=1});
