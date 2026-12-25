@@ -65,6 +65,24 @@ async function init() {
       status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ DEFAULT NOW(),
       UNIQUE(referrer_id, order_id)
     );
+    CREATE TABLE IF NOT EXISTS support_conversations (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS support_messages (
+      id SERIAL PRIMARY KEY,
+      conversation_id INTEGER NOT NULL REFERENCES support_conversations(id) ON DELETE CASCADE,
+      sender_id INTEGER NOT NULL REFERENCES users(id),
+      sender_role TEXT NOT NULL CHECK (sender_role IN ('customer','admin')),
+      body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 2000),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      read_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS support_messages_conversation_idx ON support_messages(conversation_id,id);
+    CREATE INDEX IF NOT EXISTS support_messages_unread_idx ON support_messages(conversation_id,sender_role) WHERE read_at IS NULL;
   `);
   await pool.query(`INSERT INTO site_settings(setting_key,setting_value) VALUES
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
@@ -255,6 +273,88 @@ app.get("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
 app.put("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
  const {name}=req.body;if(!name?.trim())return res.status(400).json({error:"Informe seu nome."});
  const r=await pool.query("UPDATE users SET name=$1 WHERE id=$2 RETURNING id,name,email,role,referral_code",[name.trim(),req.session.user.id]);req.session.user={...req.session.user,name:r.rows[0].name};res.json(r.rows[0]);
+}));
+// Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
+const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
+const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
+const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
+const openSupport = async uid => {
+  const result = await pool.query(
+    "INSERT INTO support_conversations(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING *", [uid]);
+  return result.rows[0];
+};
+async function supportDetail(conversation, recipientRole) {
+  // Retorna mensagens em ordem cronológica, preservando as mais recentes.
+  const result = await pool.query(
+    "SELECT * FROM (SELECT id,sender_role,body,created_at FROM support_messages WHERE conversation_id=$1 ORDER BY id DESC LIMIT 300) recent ORDER BY id", [conversation.id]);
+  if(result.rowCount) await pool.query(
+    "UPDATE support_messages SET read_at=NOW() WHERE conversation_id=$1 AND sender_role<>$2 AND read_at IS NULL AND id<=$3",
+    [conversation.id,recipientRole,result.rows[result.rows.length-1].id]);
+  return {conversation,messages:result.rows};
+}
+async function sendSupport(conversationId, sender, text) {
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("UPDATE support_conversations SET status='open',updated_at=NOW() WHERE id=$1",[conversationId]);
+    const result=await client.query(
+      "INSERT INTO support_messages(conversation_id,sender_id,sender_role,body) VALUES($1,$2,$3,$4) RETURNING id,sender_role,body,created_at",
+      [conversationId,sender.id,sender.role,text.trim()]);
+    await client.query("COMMIT");
+    return result.rows[0];
+  } catch(e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+}
+app.get("/api/support/unread",requireAuth,asyncRoute(async(req,res)=>{
+  const admin=isAdmin(req.session.user);
+  const r=await pool.query(
+    `SELECT COUNT(*) AS count FROM support_messages m JOIN support_conversations c ON c.id=m.conversation_id WHERE m.read_at IS NULL AND m.sender_role=$1 ${admin?"":"AND c.user_id=$2"}`,
+    admin?["customer"]:["admin",req.session.user.id]);
+  res.json({count:Number(r.rows[0].count)});
+}));
+app.post("/api/support/open",requireAuth,requireCustomer,asyncRoute(async(req,res)=>{
+  const conversation=await openSupport(req.session.user.id);
+  res.json(await supportDetail(conversation,"customer"));
+}));
+app.get("/api/support",requireAuth,requireCustomer,asyncRoute(async(req,res)=>{
+  const r=await pool.query("SELECT * FROM support_conversations WHERE user_id=$1",[req.session.user.id]);
+  if(!r.rowCount)return res.json({conversation:null,messages:[]});
+  res.json(await supportDetail(r.rows[0],"customer"));
+}));
+app.post("/api/support/messages",requireAuth,requireCustomer,asyncRoute(async(req,res)=>{
+  const body=req.body?.body;
+  if(!validMessage(body))return res.status(400).json({error:"Digite uma mensagem de 1 a 2000 caracteres."});
+  const conversation=await openSupport(req.session.user.id);
+  res.status(201).json(await sendSupport(conversation.id,req.session.user,body));
+}));
+app.get("/api/admin/support",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  const r=await pool.query(`SELECT c.id,c.status,c.updated_at,u.name,u.email,
+    (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.sender_role='customer' AND m.read_at IS NULL)::int unread,
+    (SELECT m.body FROM support_messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) last_message
+    FROM support_conversations c JOIN users u ON u.id=c.user_id
+    ORDER BY (c.status='open') DESC,c.updated_at DESC,c.id DESC`);
+  res.json(r.rows);
+}));
+async function findSupport(req,res) {
+  if(!validSupportId(req.params.id)){res.status(400).json({error:"Conversa inválida."});return null;}
+  const r=await pool.query("SELECT c.id,c.status,c.updated_at,u.name,u.email FROM support_conversations c JOIN users u ON u.id=c.user_id WHERE c.id=$1",[req.params.id]);
+  if(!r.rowCount){res.status(404).json({error:"Conversa não encontrada."});return null;}
+  return r.rows[0];
+}
+app.get("/api/admin/support/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  const conversation=await findSupport(req,res);
+  if(conversation)res.json(await supportDetail(conversation,"admin"));
+}));
+app.post("/api/admin/support/:id/messages",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  if(!validMessage(req.body?.body))return res.status(400).json({error:"Digite uma mensagem de 1 a 2000 caracteres."});
+  const conversation=await findSupport(req,res);
+  if(conversation)res.status(201).json(await sendSupport(conversation.id,req.session.user,req.body.body));
+}));
+app.patch("/api/admin/support/:id",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  if(!["open","closed"].includes(req.body?.status))return res.status(400).json({error:"Estado inválido."});
+  const conversation=await findSupport(req,res);
+  if(!conversation)return;
+  const r=await pool.query("UPDATE support_conversations SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING id,status,updated_at",[req.body.status,conversation.id]);
+  res.json(r.rows[0]);
 }));
 app.get(["/admin","/admin.html"], (req,res)=>res.redirect("/"));
 app.use(express.static(path.join(__dirname,"public")));
