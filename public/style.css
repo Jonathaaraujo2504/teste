@@ -217,3 +217,37 @@ body.client-mode{background:radial-gradient(ellipse at 20% 0%,#bfd7ff,#e8effc 52
 .legacy-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 18px;margin:15px 0 20px;background:#fff;border:1px solid #cddbf7;border-radius:20px;box-shadow:0 3px 12px #2456a709}.legacy-banner>div{display:grid;gap:5px;flex:1;min-width:0}.legacy-banner small,.archive-note{color:#667c9c;font-size:12px;line-height:1.55}.legacy-banner strong{font-size:19px;color:#234d97}.legacy-banner .btn{flex-shrink:0;color:#255ec4;font-weight:700}.legacy-balance{display:flex;align-items:center;justify-content:space-between;gap:15px;background:#e4edff;border:1px solid #cadcfb;border-radius:20px;padding:20px}.legacy-balance small{display:block;color:#56729e;font-size:12px;margin-bottom:8px}.legacy-balance strong{font-size:27px;color:#1746a0;overflow-wrap:anywhere}.archive-section{margin:12px 0}.archive-detail{margin:0 0 19px}.legacy-warning{background:#fff1df;border:1px solid #e8c991;color:#885614;padding:15px;border-radius:13px;margin:12px 0}.archive-note{margin:10px 0 18px}.archive-section th,.archive-section td{white-space:normal}.archive-detail .archive-section{padding:10px 4px;box-shadow:none;border:0;border-radius:0;border-top:1px solid #e2e8f4}.archive-detail .archive-section h3{margin-top:5px}@media(max-width:550px){.legacy-banner{align-items:flex-start;flex-direction:column}.legacy-banner .btn{width:100%}.legacy-balance{flex-direction:column;align-items:flex-start}}
 
 .version-label{font-size:10px;color:#5275a7;font-weight:600;white-space:nowrap}
+
+/* BRL 3.3 — jogo de fidelidade: identidade visual original da TESTE. */
+.game-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:6px 0 18px}
+.game-heading p{font-size:.72rem;font-weight:800;letter-spacing:.14em;color:#719df9;margin:0 0 6px}
+.game-heading h1{font-size:clamp(22px,4vw,36px);line-height:1.15;margin:0}
+.game-score{background:#162e57;border:1px solid #33568e;border-radius:16px;padding:12px 20px;min-width:100px;text-align:center;color:#fff}
+.game-score small{display:block;color:#a8c6fe;font-size:.73rem}
+.game-score strong{display:block;font-size:26px;margin-top:3px}
+.game-board-shell{max-width:520px;margin:auto;background:linear-gradient(145deg,#172e58,#283c8a 60%,#3e2f77);border:1px solid #4d69ad;padding:clamp(14px,4vw,28px);border-radius:26px;box-shadow:0 20px 50px #08152a45;color:#fff}
+.game-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px;background:#102247aa;border-radius:23px;border:1px solid #799dff45}
+.game-prize,.game-play{aspect-ratio:1/1;min-width:0;border-radius:16px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:6px;padding:8px;overflow:hidden}
+.game-prize{background:linear-gradient(145deg,#f9d99a,#f3b64f);border:2px solid #ffe6ae;color:#543416;box-shadow:inset 0 -4px 0 #bd7d2b33;transition:transform .12s,box-shadow .12s}
+.game-prize strong{font-size:clamp(12px,2.7vw,17px);line-height:1.2}
+.game-prize small{font-size:clamp(10px,2vw,13px);color:#745024;font-weight:700}
+.game-prize .ui-ico{width:24px;height:24px;opacity:.9}
+.game-prize.game-lit{border-color:white;box-shadow:0 0 0 4px #fff8,0 0 26px #ffe4a0;transform:scale(.97)}
+.game-play{background:linear-gradient(150deg,#2cdebd,#139a92);border:2px solid #b1fff1;color:#052f34;cursor:pointer;font-weight:900;box-shadow:0 6px 14px #0004}
+.game-play span{font-size:clamp(15px,4vw,25px);font-weight:900}
+.game-play small{font-weight:800}
+.game-play:disabled{opacity:.6;cursor:not-allowed}
+.game-result{min-height:44px;text-align:center;padding:15px 4px 8px;font-size:.88rem;color:#deebff}
+.game-attempts{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#102448;border:1px solid #5677b3;border-radius:16px;margin-top:8px;font-weight:700}
+.game-attempts strong{font-size:24px}
+.game-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.game-actions button{white-space:normal;min-height:45px}
+.game-config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
+.game-config-card{border:1px solid #52678355;border-radius:14px;padding:14px;background:#52678312}
+.game-config-card h3{margin:0 0 14px}
+.game-config-total{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.product-game-points{font-size:.84rem;font-weight:700;color:#659aff!important;line-height:1.25;margin:4px 0 8px}
+.admin-switch{font-size:.78rem;white-space:nowrap;font-weight:800}
+.client-dock{grid-template-columns:repeat(6,1fr)!important}
+.client-dock button{min-width:0;padding-left:4px;padding-right:4px}
+@media(max-width:480px){.client-dock button span{font-size:10px}.game-prize,.game-play{border-radius:11px;gap:5px}.game-board{gap:7px;padding:7px}.game-prize .ui-ico{width:20px;height:20px}.admin-switch{font-size:11px;padding:7px 8px}.game-config-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
