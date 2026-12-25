@@ -1,6 +1,7 @@
 "use strict";
 // Ordinary orders and store-only discounts. No withdrawable wallet.
 const promo=require("./promo");
+const loyalty=require("./loyalty");
 const bad=(message,status=400)=>Object.assign(new Error(message),{status});
 const int=(v,min,max)=>{if(!/^\d+$/.test(String(v??""))||!Number.isSafeInteger(Number(v))||Number(v)<min||Number(v)>max)throw bad("Número inválido.");return Number(v)};
 const id=v=>int(v,1,2147483647);
@@ -28,7 +29,7 @@ async function init(pool){await pool.query(`
  `)}
 const couponInput=b=>{const discount=cents(b?.discount);if(!discount)throw bad("Desconto deve ser maior que zero.");return [code(b?.code),discount,int(b?.max_uses,1,1000000),day(b?.valid_until),b?.active===true]};
 function checkedDiscount(price,discount){if(discount>=price)throw bad("Este cupom não se aplica a este preço.");return discount}
-const orderSelect="o.id,o.user_id,o.product_id,o.product_name,o.category_id,o.category_name,o.duration_days,o.price_cents,o.discount_cents,o.credit_cents,o.total_cents,o.status,o.created_at,o.paid_at,o.expires_at,CASE WHEN o.status='paid' AND o.expires_at>NOW() THEN 'active' WHEN o.status='paid' THEN 'ended' ELSE o.status END AS access_status";
+const orderSelect="o.id,o.user_id,o.product_id,o.product_name,o.category_id,o.category_name,o.duration_days,o.price_cents,o.discount_cents,o.credit_cents,o.game_points,o.total_cents,o.status,o.created_at,o.paid_at,o.expires_at,CASE WHEN o.status='paid' AND o.expires_at>NOW() THEN 'active' WHEN o.status='paid' THEN 'ended' ELSE o.status END AS access_status";
 const configSql="SELECT active,start_date::text,days,reward_cents,left(opens::text,5) AS opens,left(closes::text,5) AS closes,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date::text AS today,to_char(NOW() AT TIME ZONE 'America/Sao_Paulo','HH24:MI') AS now_time,((NOW() AT TIME ZONE 'America/Sao_Paulo')::date-start_date+1) AS cycle_day FROM retail_checkin_config WHERE id=1";
 function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  const wrap=f=>async(r,s,n)=>{try{if(r.method&&r.method!=="GET"&&r.is&&!r.is("application/json"))throw bad("Envie JSON.",415);await f(r,s)}catch(e){if(e.status)return s.status(e.status).json({error:e.message});if(e.code==="23505")return s.status(409).json({error:"Código, referência ou registro já utilizado."});n(e)}};
@@ -46,12 +47,15 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  const price=cents(p.price);if(!price)throw bad("Preço inválido.");
  const counts=(await c.query("SELECT COUNT(*) FILTER(WHERE product_id=$2) AS products,COUNT(*) FILTER(WHERE category_id=$3) AS categories FROM (SELECT product_id,category_id FROM retail_orders WHERE user_id=$1 AND (status='pending_payment' OR (status='paid' AND expires_at>NOW())) UNION ALL SELECT product_id,category_id FROM shop_orders WHERE user_id=$1 AND expires_at>NOW()) x",[uid(r),pid,p.shop_category_id])).rows[0];
  if(Number(counts.products)>=p.user_limit||(p.shop_category_id!==null&&Number(counts.categories)>=p.active_limit))throw bad("Limite de pedidos ativos ou pendentes atingido.",409);
- let discount=0,cid=null;
- if(coupon){const cp=(await c.query("SELECT * FROM retail_coupons WHERE code=$1 AND active AND valid_until>=((NOW() AT TIME ZONE 'America/Sao_Paulo')::date) FOR UPDATE",[coupon])).rows[0];if(!cp)throw bad("Cupom inválido, inativo ou vencido.");const n=(await c.query("SELECT COUNT(*) AS n,COUNT(*) FILTER(WHERE user_id=$2) AS personal FROM retail_orders WHERE coupon_id=$1 AND status<>'cancelled'",[cp.id,uid(r)])).rows[0];if(Number(n.n)>=cp.max_uses||Number(n.personal)>0)throw bad("Cupom já utilizado ou limite atingido.",409);discount=checkedDiscount(price,cp.discount_cents);cid=cp.id}
+ let discount=0,cid=null,lcid=null;
+ if(coupon){const personal=await loyalty.personalCoupon(c,uid(r),coupon,price);
+ if(personal){discount=personal.discount;lcid=personal.id}
+ else{const cp=(await c.query("SELECT * FROM retail_coupons WHERE code=$1 AND active AND valid_until>=((NOW() AT TIME ZONE 'America/Sao_Paulo')::date) FOR UPDATE",[coupon])).rows[0];if(!cp)throw bad("Cupom inválido, inativo ou vencido.");const n=(await c.query("SELECT COUNT(*) AS n,COUNT(*) FILTER(WHERE user_id=$2) AS personal FROM retail_orders WHERE coupon_id=$1 AND status<>'cancelled'",[cp.id,uid(r)])).rows[0];if(Number(n.n)>=cp.max_uses||Number(n.personal)>0)throw bad("Cupom já utilizado ou limite atingido.",409);discount=checkedDiscount(price,cp.discount_cents);cid=cp.id}}
+
  let credit=0;
  if(r.body?.use_credit===true){credit=Math.min(await promo.lockWallet(c,uid(r)),price-discount-1);if(credit>0)await promo.change(c,uid(r),-credit,"purchase","Crédito reservado no pedido");}
  const allDiscount=discount+credit;
- return (await c.query("INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,coupon_id,request_id,credit_cents) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *",[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,allDiscount,price-allDiscount,cid,request,credit])).rows[0];
+ return (await c.query("INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,coupon_id,request_id,credit_cents,game_points,loyalty_coupon_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *",[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,allDiscount,price-allDiscount,cid,request,credit,Number(p.game_points||0),lcid])).rows[0];
  });s.status(201).json(result)});
  customer("post","/api/retail/orders/:id/cancel",async(r,s)=>{await tx(pool,async c=>{const q=await c.query("UPDATE retail_orders SET status='cancelled' WHERE id=$1 AND user_id=$2 AND status='pending_payment' RETURNING id,credit_cents",[id(r.params.id),uid(r)]);if(!q.rowCount)throw bad("Pedido não está pendente.",409);if(Number(q.rows[0].credit_cents)>0)await promo.change(c,uid(r),Number(q.rows[0].credit_cents),"refund","Cancelamento do pedido #"+q.rows[0].id)});s.json({ok:true})});
  admin("post","/api/retail/orders/:id/review",async(r,s)=>{const action=r.body?.action;if(!["paid","cancelled"].includes(action))throw bad("Ação inválida.");const result=await tx(pool,async c=>{
@@ -59,6 +63,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  if(action==="cancelled"){if(Number(o.credit_cents)>0)await promo.change(c,o.user_id,Number(o.credit_cents),"refund","Cancelamento do pedido #"+o.id,uid(r));return (await c.query("UPDATE retail_orders SET status='cancelled',reviewed_by=$2,reviewed_at=NOW() WHERE id=$1 RETURNING *",[o.id,uid(r)])).rows[0];}
  const ref=txt(r.body?.payment_ref,6,150);if(r.body?.verified!==true||cents(r.body?.received)!==o.total_cents)throw bad("Confirme o valor integral efetivamente recebido no provedor de pagamento.");
  const stock=await c.query("UPDATE products SET stock=stock-1 WHERE id=$1 AND stock>0 RETURNING id",[o.product_id]);if(!stock.rowCount)throw bad("Estoque insuficiente. Não confirme o pedido sem resolver a entrega.",409);
+ await loyalty.award(c,o);
  return (await c.query("UPDATE retail_orders SET status='paid',paid_at=NOW(),expires_at=NOW()+duration_days*INTERVAL '24 hours',payment_ref=$2,reviewed_by=$3,reviewed_at=NOW() WHERE id=$1 RETURNING *",[o.id,ref,uid(r)])).rows[0];
  });s.json(result)});
  admin("get","/api/retail/checkin",async(r,s)=>{const [config,rows]=await Promise.all([pool.query(configSql),pool.query("SELECT k.day::text,k.created_at,u.name,u.email FROM retail_checkins k JOIN users u ON u.id=k.user_id ORDER BY k.id DESC LIMIT 500")]);s.json({config:config.rows[0],rows:rows.rows})});

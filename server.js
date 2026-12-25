@@ -1,5 +1,6 @@
 const commerce=require("./commerce");
 const promo=require("./promo");
+const loyalty=require("./loyalty");
 require("dotenv").config();
 const express = require("express");
 const session = require("express-session");
@@ -95,6 +96,7 @@ async function init() {
   await store.init(pool);
   await commerce.init(pool);
   await promo.init(pool);
+  await loyalty.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -126,7 +128,7 @@ async function init() {
       );
       adminId = result.rows[0].id;
     }
-    await client.query("UPDATE users SET role='customer' WHERE role='admin' AND id<>$1", [adminId]);
+    // Outros administradores autorizados permanecem com o cargo.
     await client.query("COMMIT");
     console.log("Admin configurado com sucesso:", ADMIN_EMAIL);
   } catch (error) {
@@ -135,28 +137,31 @@ async function init() {
   } finally { client.release(); }
 }
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
-const isAdmin = user => adminEnabled && user?.role === "admin" && normalizeEmail(user.email) === ADMIN_EMAIL;
+const isAdmin = user => adminEnabled && user?.role === "admin";
+const isOwner = user => isAdmin(user) && normalizeEmail(user.email) === ADMIN_EMAIL;
 const requireAuth = (req,res,next) => req.session.user ? next() : res.status(401).json({error:"Faça login para continuar."});
-const requireAdmin = (req,res,next) => isAdmin(req.session.user) && req.session.adminVersion === adminVersion
+const requireAdmin = (req,res,next) => isAdmin(req.session.user) && req.session.adminVersion === adminVersion && !req.session.preview
   ? next() : res.status(403).json({error:"Acesso restrito ao administrador."});
-const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:isAdmin(u)?"admin":"customer"});
+const requireOwner=(req,res,next)=>isOwner(req.session.user)&&!req.session.preview?next():res.status(403).json({error:"Somente o administrador proprietário pode gerenciar cargos."});
+const cleanUser = (u,preview=false) => ({id:u.id,name:u.name,email:u.email,role:isAdmin(u)&&!preview?"admin":"customer",canAdmin:isAdmin(u),isOwner:isOwner(u),preview:!!(isAdmin(u)&&preview)});
 
-// Invalidar sessões administrativas antigas e sessões de clientes promovidos a admin.
-// A versão é guardada apenas no servidor; nenhuma senha é enviada ao navegador.
+// Revalidação do cargo e versão de autenticação a cada chamada.
+// O modo cliente de um admin é apenas visualização, nunca uma conta de cliente real.
 app.use("/api", asyncRoute(async (req,res,next) => {
-  res.set("Cache-Control", "no-store");
-  const user = req.session.user;
-  if (user && ((user.role === "admin" && (!isAdmin(user) || req.session.adminVersion !== adminVersion)) ||
-      (user.role !== "admin" && adminEnabled && normalizeEmail(user.email) === ADMIN_EMAIL))) {
-    delete req.session.user;
-    delete req.session.adminVersion;
+ res.set("Cache-Control","no-store");
+ if(req.session.user){
+  const r=await pool.query("SELECT id,role,name,email,auth_version FROM users WHERE id=$1",[req.session.user.id]);const current=r.rows[0];
+  const wasAdmin=req.session.user.canAdmin===true||req.session.user.role==="admin";
+  if(!current||Number(req.session.authVersion)!==Number(current.auth_version)||wasAdmin!==!!isAdmin(current)||(wasAdmin&&req.session.adminVersion!==adminVersion)||(!wasAdmin&&current.role!=="customer")){
+   delete req.session.user;delete req.session.authVersion;delete req.session.adminVersion;delete req.session.preview;
+  }else{
+   req.session.user=cleanUser(current,req.session.preview);
+   if(req.session.user.preview&&req.method!=="GET"&&!["/admin/view","/logout"].includes(req.path))return res.status(403).json({error:"Visualização do cliente: alterações desativadas. Volte ao painel administrativo."});
+   if(req.session.user.preview&&req.path==="/support/unread")return res.json({count:0});
+   if(req.session.user.preview&&req.path==="/support")return res.json({conversation:{status:"open"},messages:[]});
   }
-  if(req.session.user?.role==="customer"){
-    const r=await pool.query("SELECT id,role,name,email,auth_version FROM users WHERE id=$1",[req.session.user.id]);const current=r.rows[0];
-    if(!current||current.role!=="customer"||req.session.authVersion!==current.auth_version){delete req.session.user;delete req.session.authVersion;}
-    else{req.session.user.name=current.name;req.session.user.email=current.email;}
-  }
-  next();
+ }
+ next();
 }));
 function startSession(req,res,user,status=200) {
   req.session.regenerate(err => {
@@ -210,8 +215,23 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
-app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.2"}));
+app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.3"}));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
+app.post("/api/admin/view",requireAuth,(req,res)=>{
+ if(!req.session.user.canAdmin||req.session.adminVersion!==adminVersion)return res.status(403).json({error:"Acesso restrito."});
+ if(!["admin","customer"].includes(req.body.mode))return res.status(400).json({error:"Modo inválido."});
+ const u={...req.session.user,role:"admin"};req.session.preview=req.body.mode==="customer";req.session.user=cleanUser(u,req.session.preview);
+ req.session.save(e=>e?res.status(500).json({error:"Não foi possível alternar o painel."}):res.json({user:req.session.user}));
+});
+app.get("/api/admin/team",requireAuth,requireAdmin,requireOwner,asyncRoute(async(req,res)=>{
+ const r=await pool.query("SELECT id,name,email,role FROM users ORDER BY role,name LIMIT 1000");res.json(r.rows.map(x=>({...x,owner:normalizeEmail(x.email)===ADMIN_EMAIL})));
+}));
+app.put("/api/admin/team/:id",requireAuth,requireAdmin,requireOwner,asyncRoute(async(req,res)=>{
+ const id=Number(req.params.id),role=req.body.role;if(!Number.isInteger(id)||id<1||id>2147483647||!["admin","customer"].includes(role))return res.status(400).json({error:"Cargo inválido."});
+ const r=await pool.query("UPDATE users SET role=$1,auth_version=auth_version+1 WHERE id=$2 AND LOWER(TRIM(email))<>$3 AND role<>$1 RETURNING id,name,email,role",[role,id,ADMIN_EMAIL]);
+ if(!r.rowCount)return res.status(409).json({error:"Cargo já aplicado ou conta protegida."});res.json(r.rows[0]);
+}));
+
 
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
@@ -219,6 +239,7 @@ store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMI
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
