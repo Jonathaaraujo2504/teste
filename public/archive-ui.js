@@ -2,14 +2,27 @@
 const legacyMoney=n=>n===null||n===undefined?"Sem registro":new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(Number(n)/100);
 const legacyStatus=s=>({pending:"Pendente",paid:"Pago (registrado)",cancelled:"Cancelado",completed:"Concluído",shipped:"Enviado"}[s]||esc(s));
 const legacyEntry=k=>({checkin:"Check-in",coupon:"Cupom",withdrawal:"Solicitação de saque",refund:"Estorno"}[k]||esc(k));
+// Only show zero without a balance row when the historical sources were located
+// and contain no records for this account. Never change the stored amount.
+function legacyBalanceView(d){
+ if(!d)return {display:"Consulta indisponível",note:"Não foi possível consultar os registros"};
+ if(d.legacy_balance_cents!==null&&d.legacy_balance_cents!==undefined)
+  return {display:legacyMoney(d.legacy_balance_cents),note:"Registro anterior · somente consulta"};
+ const flags=["wallets","entries","checkin","coupons","redemptions","withdrawals","orders","items"];
+ const lists=["entries","checkins","redemptions","withdrawals","orders"];
+ const noHistory=flags.every(k=>d.tables?.[k]===true)&&lists.every(k=>Array.isArray(d[k])&&d[k].length===0);
+ return noHistory
+  ? {display:legacyMoney(0),note:"Nenhum saldo anterior registrado · somente consulta"}
+  : {display:"Saldo não localizado",note:"Verifique os registros com a administração"};
+}
 function legacyHero(d){
- const display=d?legacyMoney(d.legacy_balance_cents):"Consulta indisponível";
- return `<section class="wallet-card"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo registrado em reais</span>${ico("wallet")}</div><strong class="wallet-value">${display}</strong><small>Registro anterior · somente consulta</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="go('archive')">${ico("orders")} Ver extrato anterior</button><button onclick="go('support')">${ico("headset")} Suporte</button></div></section>`;
+ const {display,note}=legacyBalanceView(d);
+ return `<section class="wallet-card"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo registrado em reais</span>${ico("wallet")}</div><strong class="wallet-value">${display}</strong><small>${note}</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="go('archive')">${ico("orders")} Ver extrato anterior</button><button onclick="go('support')">${ico("headset")} Suporte</button></div></section>`;
 }
 const archiveSection=(title,rows,labels,mapper,available=true)=>`<section class="panel archive-section"><h3>${title}</h3>${!available?'<div class="empty">Tabela antiga não localizada neste banco.</div>':rows.length?table(labels,rows.map(mapper)):'<div class="empty">Nenhum registro localizado.</div>'}</section>`;
 function archiveDetail(d){
  const t=d.tables;
- return `<div class="legacy-balance"><div><small>Saldo registrado no sistema anterior</small><strong>${legacyMoney(d.legacy_balance_cents)}</strong></div><span class="shop-chip">Somente consulta</span></div>
+ return `<div class="legacy-balance"><div><small>Saldo registrado no sistema anterior</small><strong>${legacyBalanceView(d).display}</strong><small>${legacyBalanceView(d).note}</small></div><span class="shop-chip">Somente consulta</span></div>
  <p class="archive-note">Este valor é o saldo registrado no banco anterior, não uma confirmação de disponibilidade bancária. Nenhum valor foi convertido. Se houver divergência, preserve o extrato e confira os registros com a administração.</p>
  ${archiveSection("Extrato anterior",d.entries,["Data","Movimentação","Valor"],x=>[dateTime(x.created_at),legacyEntry(x.category),legacyMoney(x.delta_cents)],t.entries)}
  ${archiveSection("Check-ins realizados",d.checkins,["Data","Dia do ciclo","Valor registrado"],x=>[esc(x.claim_date),esc(x.cycle_day),legacyMoney(x.amount_cents)],t.checkin)}
