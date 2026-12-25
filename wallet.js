@@ -1,237 +1,90 @@
 "use strict";
-const crypto=require("crypto");
-const LIMIT=10000000; // R$ 100.000 per operation; integer centavos only.
-const MIN_WITHDRAW=100;
+const bcrypt=require("bcryptjs");
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
-function cents(value,{zero=false}={}){
-  if(typeof value!=="string"&&typeof value!=="number")throw fail("Informe um valor válido.");
-  const text=String(value).trim().replace(",",".");
-  if(!/^\d{1,6}(\.\d{1,2})?$/.test(text))throw fail("Informe um valor com até duas casas decimais.");
-  const [whole,fraction=""]=text.split(".");
-  const n=Number(whole)*100+Number(fraction.padEnd(2,"0"));
-  if(!Number.isSafeInteger(n)||n>(LIMIT)||n<(zero?0:1))throw fail("Valor fora do limite permitido.");
-  return n;
-}
-const isId=v=>/^\d{1,10}$/.test(String(v))&&Number(v)>0&&Number(v)<=2147483647;
-const isoDate=(date,zone)=>{
-  const p=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
-  const x=Object.fromEntries(p.map(p=>[p.type,p.value]));
-  return {date:x.year+"-"+x.month+"-"+x.day, time:x.hour+":"+x.minute};
-};
-const previousDay=date=>{const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
-const scheduleState=(cfg,last,now=new Date())=>{
-  const local=isoDate(now,cfg.timezone);
-  const duplicate=last?.claim_date===local.date;
-  const previous=last?.claim_date===previousDay(local.date);
-  const day=duplicate?Math.min(last.cycle_day,cfg.days.length):previous?(last.cycle_day>=cfg.days.length?1:last.cycle_day+1):1;
-  const reward=cfg.days[day-1];
-  const inWindow=local.time>=reward.open&&local.time<=reward.close;
-  return {date:local.date,time:local.time,day,claimedToday:!!duplicate,available:cfg.enabled&&!duplicate&&inWindow,reward_cents:reward.cents,open:reward.open,close:reward.close,completed:duplicate?day:day-1};
-};
-function parseConfig(body){
-  if(typeof body?.enabled!=="boolean"||typeof body.timezone!=="string"||body.timezone.length>80||!Array.isArray(body.days)||body.days.length<1||body.days.length>30)throw fail("Configure entre 1 e 30 dias.");
-  try{isoDate(new Date(),body.timezone)}catch{throw fail("Fuso horário inválido. Use America/Sao_Paulo, por exemplo.")}
-  const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  const days=body.days.map(d=>{
-    if(!time.test(d?.open)||!time.test(d?.close)||d.open>d.close)throw fail("Horário inválido: a abertura deve ser anterior ao fechamento.");
-    return {cents:cents(d.amount,{zero:true}),open:d.open,close:d.close};
-  });
-  return {enabled:body.enabled,timezone:body.timezone,days};
-}
-function parseCoupon(body){
-  const code=String(body?.code||"").trim().toUpperCase();
-  if(!/^[A-Z0-9_-]{3,40}$/.test(code))throw fail("Código: 3 a 40 letras, números, hífen ou underline.");
-  if(!["fixed","random"].includes(body.mode)||typeof body.active!=="boolean")throw fail("Configure o tipo de cupom.");
-  const min=cents(body.min),max=body.mode==="fixed"?min:cents(body.max);
-  if(max<min)throw fail("O valor máximo não pode ser menor que o mínimo.");
-  const uses=Number(body.max_uses);
-  if(!Number.isSafeInteger(uses)||uses<1||uses>1000000)throw fail("Limite de usos: de 1 a 1.000.000.");
-  return {code,mode:body.mode,min,max,uses,active:body.active};
-}
-function parsePix(body){
-  const type=body?.type;let key=String(body?.key||"").trim();
-  if(type==="cpf"||type==="cnpj"){
-    if(!/^[\d.\/-]+$/.test(key))throw fail("Chave Pix inválida.");
-    key=key.replace(/\D/g,"");if(key.length!==(type==="cpf"?11:14))throw fail("Confira o número da chave Pix.");
-  }else if(type==="phone"){
-    key=key.replace(/[ ()-]/g,"");if(!/^\+55\d{10,11}$/.test(key))throw fail("Informe o telefone com +55 e DDD.");
-  }else if(type==="email"){
-    if(key.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key))throw fail("Informe um e-mail válido.");
-  }else if(type==="random"){
-    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key))throw fail("Informe uma chave aleatória Pix válida.");
-  }else throw fail("Selecione o tipo de chave Pix.");
-  return {type,key};
-}
-const maskKey=key=>key?key.slice(0,3)+"••••"+key.slice(-3):null;
-const feeFor=amount=>Math.round(amount/10);
+const int=(v,min,max,label)=>{const s=String(v??"");if(!/^\d+$/.test(s)||!Number.isSafeInteger(Number(s))||Number(s)<min||Number(s)>max)throw fail(label+" inválido.");return Number(s)};
+const id=v=>int(v,1,2147483647,"ID");
+const text=(v,max,label,required=true)=>{if(typeof v!=="string"||(required&&!v.trim())||v.trim().length>max)throw fail(label+" inválido.");return v.trim()};
+const email=v=>{const s=text(v,254,"E-mail").toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))throw fail("E-mail inválido.");return s};
+const nameFields=b=>({name:text(b?.name,80,"Nome"),surname:text(b?.surname??"",100,"Sobrenome",false),phone:text(b?.phone??"",40,"Telefone",false)});
+const password=v=>{if(typeof v!=="string"||v.length<8||Buffer.byteLength(v)>72)throw fail("A senha deve ter de 8 a 72 bytes.");return v};
+const productInput=b=>({name:text(b?.name,100,"Nome"),description:text(b?.description??"",2000,"Descrição",false),credits:int(b?.credit_price,1,10000000,"Preço em créditos"),stock:int(b?.stock,0,1000000,"Estoque"),duration:int(b?.duration_days,1,3650,"Duração"),category:id(b?.category_id),limit:int(b?.user_limit,1,100,"Limite por produto"),active:b?.active===true});
 async function init(pool){
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS promo_wallets (
-      user_id INTEGER PRIMARY KEY REFERENCES users(id), balance_cents BIGINT NOT NULL DEFAULT 0 CHECK(balance_cents BETWEEN 0 AND 9000000000000)
-    );
-    CREATE TABLE IF NOT EXISTS promo_wallet_entries (
-      id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id), category TEXT NOT NULL,
-      reference_id BIGINT NOT NULL,delta_cents BIGINT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE(category,reference_id)
-    );
-    CREATE INDEX IF NOT EXISTS promo_wallet_entries_user_idx ON promo_wallet_entries(user_id,id DESC);
-    CREATE TABLE IF NOT EXISTS promo_checkin_config (
-      id INTEGER PRIMARY KEY CHECK(id=1), settings JSONB NOT NULL
-    );
-    INSERT INTO promo_checkin_config(id,settings) VALUES(1,'{"enabled":false,"timezone":"America/Sao_Paulo","days":[{"cents":100,"open":"00:00","close":"23:59"},{"cents":50,"open":"00:00","close":"23:59"},{"cents":100,"open":"00:00","close":"23:59"},{"cents":100,"open":"00:00","close":"23:59"},{"cents":100,"open":"00:00","close":"23:59"},{"cents":100,"open":"00:00","close":"23:59"},{"cents":100,"open":"00:00","close":"23:59"}]}'::jsonb) ON CONFLICT(id) DO NOTHING;
-    CREATE TABLE IF NOT EXISTS promo_checkin_claims (
-      id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),claim_date DATE NOT NULL,cycle_day INTEGER NOT NULL,
-      amount_cents INTEGER NOT NULL CHECK(amount_cents>=0),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(user_id,claim_date)
-    );
-    CREATE TABLE IF NOT EXISTS promo_coupons (
-      id SERIAL PRIMARY KEY,code TEXT UNIQUE NOT NULL,mode TEXT NOT NULL CHECK(mode IN ('fixed','random')),
-      min_cents INTEGER NOT NULL CHECK(min_cents>0),max_cents INTEGER NOT NULL CHECK(max_cents>=min_cents),
-      max_uses INTEGER NOT NULL CHECK(max_uses>0),active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-    CREATE TABLE IF NOT EXISTS promo_coupon_redemptions (
-      id BIGSERIAL PRIMARY KEY,coupon_id INTEGER NOT NULL REFERENCES promo_coupons(id),user_id INTEGER NOT NULL REFERENCES users(id),
-      amount_cents INTEGER NOT NULL CHECK(amount_cents>0),created_at TIMESTAMPTZ DEFAULT NOW(),UNIQUE(coupon_id,user_id)
-    );
-    CREATE TABLE IF NOT EXISTS promo_pix_keys (
-      user_id INTEGER PRIMARY KEY REFERENCES users(id),key_type TEXT NOT NULL,pix_key TEXT NOT NULL,updated_at TIMESTAMPTZ DEFAULT NOW()
-    );
-    CREATE TABLE IF NOT EXISTS promo_withdrawals (
-      id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),request_id UUID NOT NULL,
-      amount_cents INTEGER NOT NULL CHECK(amount_cents>0),fee_cents INTEGER NOT NULL CHECK(fee_cents>=0),net_cents INTEGER NOT NULL CHECK(net_cents>0),
-      key_type TEXT NOT NULL,pix_key TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','cancelled')),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),due_at TIMESTAMPTZ NOT NULL DEFAULT NOW()+INTERVAL '24 hours',
-      resolved_at TIMESTAMPTZ,resolved_by INTEGER REFERENCES users(id),resolution_note TEXT,
-      UNIQUE(user_id,request_id),CHECK(amount_cents=fee_cents+net_cents)
-    );
-    CREATE INDEX IF NOT EXISTS promo_withdrawals_status_idx ON promo_withdrawals(status,created_at);
-  `);
+ await pool.query(`
+ ALTER TABLE users ADD COLUMN IF NOT EXISTS surname TEXT NOT NULL DEFAULT '';
+ ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
+ ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_version INTEGER NOT NULL DEFAULT 0;
+ CREATE TABLE IF NOT EXISTS shop_categories (
+  id SERIAL PRIMARY KEY,name TEXT UNIQUE NOT NULL,description TEXT NOT NULL DEFAULT '',active_limit INTEGER NOT NULL CHECK(active_limit BETWEEN 1 AND 100),active BOOLEAN NOT NULL DEFAULT TRUE
+ );
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS shop_category_id INTEGER REFERENCES shop_categories(id);
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS credit_price INTEGER CHECK(credit_price>0);
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS duration_days INTEGER NOT NULL DEFAULT 30;
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS user_limit INTEGER NOT NULL DEFAULT 1;
+ CREATE TABLE IF NOT EXISTS shop_credit_wallets (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),balance BIGINT NOT NULL DEFAULT 0 CHECK(balance BETWEEN 0 AND 1000000000)
+ );
+ CREATE TABLE IF NOT EXISTS shop_credit_entries (
+  id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),delta INTEGER NOT NULL,kind TEXT NOT NULL,
+  note TEXT NOT NULL,order_id BIGINT,actor_id INTEGER REFERENCES users(id),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+ );
+ CREATE TABLE IF NOT EXISTS shop_orders (
+  id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product_id INTEGER NOT NULL REFERENCES products(id),
+  product_name TEXT NOT NULL,category_id INTEGER NOT NULL REFERENCES shop_categories(id),category_name TEXT NOT NULL,
+  credit_price INTEGER NOT NULL CHECK(credit_price>0),duration_days INTEGER NOT NULL CHECK(duration_days>0),
+  request_id UUID NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL,
+  UNIQUE(user_id,request_id)
+ );
+ CREATE INDEX IF NOT EXISTS shop_orders_active_idx ON shop_orders(user_id,expires_at,category_id,product_id);
+ CREATE INDEX IF NOT EXISTS shop_credit_entries_idx ON shop_credit_entries(user_id,id DESC);
+ `);
 }
-async function tx(pool,fn){
-  const c=await pool.connect();try{await c.query("BEGIN");const v=await fn(c);await c.query("COMMIT");return v;}
-  catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+async function tx(pool,fn){const c=await pool.connect();try{await c.query("BEGIN");const v=await fn(c);await c.query("COMMIT");return v}catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}}
+async function walletLock(c,uid){await c.query("INSERT INTO shop_credit_wallets(user_id) VALUES($1) ON CONFLICT DO NOTHING",[uid]);return Number((await c.query("SELECT balance FROM shop_credit_wallets WHERE user_id=$1 FOR UPDATE",[uid])).rows[0].balance)}
+async function walletChange(c,uid,delta,kind,note,orderId,actor){
+ const q=await c.query("UPDATE shop_credit_wallets SET balance=balance+$2 WHERE user_id=$1 AND balance+$2 BETWEEN 0 AND 1000000000 RETURNING balance",[uid,delta]);
+ if(!q.rowCount)throw fail("Créditos insuficientes ou limite atingido.",409);
+ await c.query("INSERT INTO shop_credit_entries(user_id,delta,kind,note,order_id,actor_id) VALUES($1,$2,$3,$4,$5,$6)",[uid,delta,kind,note,orderId,actor]);return Number(q.rows[0].balance)
 }
-async function lockWallet(c,uid){
-  await c.query("INSERT INTO promo_wallets(user_id) VALUES($1) ON CONFLICT DO NOTHING",[uid]);
-  const r=await c.query("SELECT balance_cents FROM promo_wallets WHERE user_id=$1 FOR UPDATE",[uid]);
-  return Number(r.rows[0].balance_cents);
+const profileColumns="id,name,surname,phone,email,created_at";
+const orderColumns="o.*, CASE WHEN o.expires_at>NOW() THEN 'active' ELSE 'ended' END AS access_status";
+function install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail}){
+ const wrap=fn=>async(req,res,next)=>{try{await fn(req,res)}catch(e){if(e.status)return res.status(e.status).json({error:e.message});if(e.code==="23505")return res.status(409).json({error:"Este registro já existe."});next(e)}};
+ const auth=(m,p,f)=>app[m](p,requireAuth,wrap(f)),admin=(m,p,f)=>app[m](p,requireAuth,requireAdmin,wrap(f)),customer=(m,p,f)=>app[m](p,requireAuth,requireCustomer,wrap(f));
+ const uid=r=>r.session.user.id;
+ auth("get","/api/profile",async(r,s)=>{const q=await pool.query("SELECT "+profileColumns+" FROM users WHERE id=$1",[uid(r)]);s.json(q.rows[0])});
+ auth("put","/api/profile",async(r,s)=>{const p=nameFields(r.body);const v=await pool.query("UPDATE users SET name=$1,surname=$2,phone=$3 WHERE id=$4 RETURNING "+profileColumns,[p.name,p.surname,p.phone,uid(r)]);r.session.user.name=v.rows[0].name;s.json(v.rows[0])});
+ auth("post","/api/profile/password",async(r,s)=>{const next=password(r.body?.password);const v=await pool.query("SELECT password_hash FROM users WHERE id=$1",[uid(r)]);if(r.session.user.role==="admin")throw fail("Altere a senha do administrador nas variáveis do serviço.");if(typeof r.body.current!=="string"||!(await bcrypt.compare(r.body.current,v.rows[0].password_hash)))throw fail("Senha atual incorreta.");const hash=await bcrypt.hash(next,12);await pool.query("UPDATE users SET password_hash=$1,auth_version=auth_version+1 WHERE id=$2",[hash,uid(r)]);r.session.destroy(()=>s.json({ok:true}))});
+ admin("get","/api/customers",async(r,s)=>{const q=await pool.query(`SELECT u.id,u.name,u.surname,u.phone,u.email,u.created_at,COALESCE(w.balance,0) balance,(SELECT COUNT(*) FROM shop_orders o WHERE o.user_id=u.id)::int purchases FROM users u LEFT JOIN shop_credit_wallets w ON w.user_id=u.id WHERE u.role='customer' ORDER BY u.created_at DESC`);s.json(q.rows)});
+ admin("get","/api/customers/:id",async(r,s)=>{const cid=id(r.params.id);const q=await pool.query("SELECT "+profileColumns+" FROM users WHERE role='customer' AND id=$1",[cid]);if(!q.rowCount)throw fail("Cliente não encontrado.",404);const [orders,w,old]=await Promise.all([pool.query("SELECT "+orderColumns+" FROM shop_orders o WHERE o.user_id=$1 ORDER BY o.id DESC",[cid]),pool.query("SELECT balance FROM shop_credit_wallets WHERE user_id=$1",[cid]),pool.query("SELECT o.id,o.created_at,o.status,COALESCE(json_agg(json_build_object('name',i.product_name,'quantity',i.quantity)) FILTER(WHERE i.id IS NOT NULL),'[]') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.user_id=$1 GROUP BY o.id ORDER BY o.id DESC",[cid])]);s.json({profile:q.rows[0],orders:orders.rows,balance:Number(w.rows[0]?.balance||0),legacy_orders:old.rows})});
+ admin("put","/api/customers/:id",async(r,s)=>{const cid=id(r.params.id),p=nameFields(r.body),mail=email(r.body.email);if(mail===adminEmail)throw fail("E-mail reservado ao administrador.");const hash=r.body.password?await bcrypt.hash(password(r.body.password),12):null;
+ const result=await tx(pool,async c=>{const original=await c.query("SELECT id,email FROM users WHERE id=$1 AND role='customer' FOR UPDATE",[cid]);if(!original.rowCount)throw fail("Cliente não encontrado.",404);const dup=await c.query("SELECT id FROM users WHERE LOWER(TRIM(email))=$1 AND id<>$2",[mail,cid]);if(dup.rowCount)throw fail("E-mail em uso.",409);const revoke=hash||original.rows[0].email!==mail;return(await c.query("UPDATE users SET name=$1,surname=$2,phone=$3,email=$4,password_hash=COALESCE($5,password_hash),auth_version=auth_version+$6 WHERE id=$7 RETURNING "+profileColumns,[p.name,p.surname,p.phone,mail,hash,revoke?1:0,cid])).rows[0]});s.json(result)});
+ admin("post","/api/customers/:id/credits",async(r,s)=>{const cid=id(r.params.id),amount=int(r.body?.amount,1,100000,"Quantidade"),note=text(r.body?.note,200,"Motivo");const balance=await tx(pool,async c=>{const found=await c.query("SELECT id FROM users WHERE id=$1 AND role='customer'",[cid]);if(!found.rowCount)throw fail("Cliente não encontrado.",404);await walletLock(c,cid);return walletChange(c,cid,amount,"grant",note,null,uid(r))});s.json({balance})});
+ customer("get","/api/wallet",async(r,s)=>{const [w,e]=await Promise.all([pool.query("SELECT balance FROM shop_credit_wallets WHERE user_id=$1",[uid(r)]),pool.query("SELECT id,delta,kind,note,created_at FROM shop_credit_entries WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[uid(r)])]);s.json({balance:Number(w.rows[0]?.balance||0),entries:e.rows})});
+ auth("get","/api/categories",async(r,s)=>{const q=await pool.query("SELECT * FROM shop_categories "+(r.session.user.role==="admin"?"":"WHERE active=TRUE")+" ORDER BY name");s.json(q.rows)});
+ const catInput=b=>({name:text(b?.name,80,"Nome"),description:text(b?.description??"",300,"Descrição",false),limit:int(b?.active_limit,1,100,"Limite por cliente"),active:b?.active===true});
+ admin("post","/api/categories",async(r,s)=>{const p=catInput(r.body);s.status(201).json((await pool.query("INSERT INTO shop_categories(name,description,active_limit,active) VALUES($1,$2,$3,$4) RETURNING *",[p.name,p.description,p.limit,p.active])).rows[0])});
+ admin("put","/api/categories/:id",async(r,s)=>{const p=catInput(r.body);const q=await pool.query("UPDATE shop_categories SET name=$1,description=$2,active_limit=$3,active=$4 WHERE id=$5 RETURNING *",[p.name,p.description,p.limit,p.active,id(r.params.id)]);if(!q.rowCount)throw fail("Categoria não encontrada.",404);s.json(q.rows[0])});
+ auth("get","/api/products",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query(`SELECT p.*,c.name AS category_name,c.active_limit,c.active AS category_active
+ FROM products p LEFT JOIN shop_categories c ON c.id=p.shop_category_id ${a?"":"WHERE p.active=TRUE AND c.active=TRUE AND p.credit_price IS NOT NULL"} ORDER BY p.created_at DESC`);s.json(q.rows)});
+ admin("post","/api/products",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("INSERT INTO products(name,description,price,stock,active,shop_category_id,credit_price,duration_days,user_limit) VALUES($1,$2,0,$3,$4,$5,$6,$7,$8) RETURNING *",[p.name,p.description,p.stock,p.active,p.category,p.credits,p.duration,p.limit]);s.status(201).json(q.rows[0])});
+ admin("put","/api/products/:id",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("UPDATE products SET name=$1,description=$2,stock=$3,active=$4,shop_category_id=$5,credit_price=$6,duration_days=$7,user_limit=$8 WHERE id=$9 RETURNING *",[p.name,p.description,p.stock,p.active,p.category,p.credits,p.duration,p.limit,id(r.params.id)]);if(!q.rowCount)throw fail("Produto não encontrado.",404);s.json(q.rows[0])});
+ auth("get","/api/orders",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query("SELECT "+orderColumns+",u.name AS customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC",a?[]:[uid(r)]);s.json(q.rows)});
+ customer("post","/api/orders",async(r,s)=>{
+  const productId=id(r.body?.product_id),request=String(r.body?.request_id||"");
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(request))throw fail("Identificador de compra inválido.");
+  const result=await tx(pool,async c=>{
+   const balance=await walletLock(c,uid(r));
+   const previous=await c.query("SELECT * FROM shop_orders WHERE user_id=$1 AND request_id=$2",[uid(r),request]);if(previous.rowCount)return previous.rows[0];
+   const q=await c.query("SELECT p.*,c.name category_name,c.active_limit,c.active category_active FROM products p JOIN shop_categories c ON c.id=p.shop_category_id WHERE p.id=$1 AND p.active=TRUE FOR UPDATE OF p,c",[productId]);
+   const p=q.rows[0];if(!p||!p.category_active||!p.credit_price||p.stock<1)throw fail("Produto indisponível.",409);
+   if(balance<p.credit_price)throw fail("Créditos insuficientes.",409);
+   const counts=(await c.query("SELECT COUNT(*) FILTER(WHERE product_id=$2) AS product_count,COUNT(*) FILTER(WHERE category_id=$3) AS category_count FROM shop_orders WHERE user_id=$1 AND expires_at>NOW()",[uid(r),p.id,p.shop_category_id])).rows[0];
+   if(Number(counts.product_count)>=p.user_limit||Number(counts.category_count)>=p.active_limit)throw fail("Limite de produtos ativos atingido. Aguarde o fim da validade.",409);
+   const o=(await c.query("INSERT INTO shop_orders(user_id,product_id,product_name,category_id,category_name,credit_price,duration_days,request_id,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+($7::integer*INTERVAL '24 hours')) RETURNING *",[uid(r),p.id,p.name,p.shop_category_id,p.category_name,p.credit_price,p.duration_days,request])).rows[0];
+   await walletChange(c,uid(r),-p.credit_price,"purchase","Compra: "+p.name,o.id,uid(r));await c.query("UPDATE products SET stock=stock-1 WHERE id=$1",[p.id]);return o;
+  });s.status(201).json(result)
+ });
+ auth("get","/api/dashboard",async(r,s)=>{const a=r.session.user.role==="admin",u=uid(r);const filter=a?"":"WHERE user_id=$1",args=a?[]:[u];
+  const [k,customers,recent]=await Promise.all([pool.query("SELECT COALESCE(SUM(credit_price),0) total,COUNT(*) count,COUNT(*) FILTER(WHERE expires_at>NOW()) active FROM shop_orders "+filter,args),pool.query("SELECT COUNT(*) count FROM users WHERE role='customer'"),pool.query("SELECT "+orderColumns+",u.name customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC LIMIT 8",args)]);s.json({sales:Number(k.rows[0].total),orders:Number(k.rows[0].count),active:Number(k.rows[0].active),customers:Number(customers.rows[0].count),recent:recent.rows})});
 }
-async function changeWallet(c,uid,delta,category,ref){
-  const r=await c.query("UPDATE promo_wallets SET balance_cents=balance_cents+$2 WHERE user_id=$1 AND balance_cents+$2>=0 RETURNING balance_cents",[uid,delta]);
-  if(!r.rowCount)throw fail("Saldo insuficiente.");
-  await c.query("INSERT INTO promo_wallet_entries(user_id,category,reference_id,delta_cents) VALUES($1,$2,$3,$4)",[uid,category,ref,delta]);
-  return Number(r.rows[0].balance_cents);
-}
-async function getConfig(c,lock=false){
-  const r=await c.query("SELECT settings FROM promo_checkin_config WHERE id=1"+(lock?" FOR SHARE":""));
-  return r.rows[0].settings;
-}
-async function getLastClaim(c,uid){
-  const r=await c.query("SELECT claim_date::text AS claim_date,cycle_day FROM promo_checkin_claims WHERE user_id=$1 ORDER BY claim_date DESC LIMIT 1",[uid]);return r.rows[0];
-}
-function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
-  const wrap=fn=>async(req,res,next)=>{try{await fn(req,res)}catch(e){if(e.status)return res.status(e.status).json({error:e.message});if(e.code==="23505")return res.status(409).json({error:"Registro já existente."});next(e)}};
-  const uid=req=>req.session.user.id;
-  const customer=(method,path,fn)=>app[method](path,requireAuth,requireCustomer,wrap(fn));
-  const admin=(method,path,fn)=>app[method](path,requireAuth,requireAdmin,wrap(fn));
-  customer("get","/api/wallet",async(req,res)=>{
-    const [b,e,p,w]=await Promise.all([
-      pool.query("SELECT balance_cents FROM promo_wallets WHERE user_id=$1",[uid(req)]),
-      pool.query("SELECT id,category,delta_cents,created_at FROM promo_wallet_entries WHERE user_id=$1 ORDER BY id DESC LIMIT 50",[uid(req)]),
-      pool.query("SELECT key_type,pix_key FROM promo_pix_keys WHERE user_id=$1",[uid(req)]),
-      pool.query("SELECT id,amount_cents,fee_cents,net_cents,status,created_at,due_at,resolved_at FROM promo_withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 50",[uid(req)])
-    ]);
-    const key=p.rows[0];res.json({balance_cents:Number(b.rows[0]?.balance_cents||0),entries:e.rows,pix:key?{type:key.key_type,masked:maskKey(key.pix_key)}:null,withdrawals:w.rows,fee_percent:10,min_withdraw_cents:MIN_WITHDRAW});
-  });
-  customer("get","/api/checkin",async(req,res)=>{
-    const cfg=await getConfig(pool),last=await getLastClaim(pool,uid(req));
-    const total=await pool.query("SELECT COALESCE(SUM(amount_cents),0) total FROM promo_checkin_claims WHERE user_id=$1",[uid(req)]);
-    res.json({...cfg,...scheduleState(cfg,last),total_cents:Number(total.rows[0].total)});
-  });
-  customer("post","/api/checkin/claim",async(req,res)=>{
-    const result=await tx(pool,async c=>{
-      await lockWallet(c,uid(req));
-      const cfg=await getConfig(c,true),state=scheduleState(cfg,await getLastClaim(c,uid(req)));
-      if(!state.available)throw fail(state.claimedToday?"Você já coletou a recompensa de hoje.":"Check-in indisponível neste horário.",409);
-      const r=await c.query("INSERT INTO promo_checkin_claims(user_id,claim_date,cycle_day,amount_cents) VALUES($1,$2,$3,$4) RETURNING id",[uid(req),state.date,state.day,state.reward_cents]);
-      const balance=await changeWallet(c,uid(req),state.reward_cents,"checkin",r.rows[0].id);
-      return {amount_cents:state.reward_cents,balance_cents:balance};
-    });res.json(result);
-  });
-  admin("get","/api/admin/checkin",async(req,res)=>res.json(await getConfig(pool)));
-  admin("put","/api/admin/checkin",async(req,res)=>{
-    const settings=parseConfig(req.body);await pool.query("UPDATE promo_checkin_config SET settings=$1::jsonb WHERE id=1",[JSON.stringify(settings)]);res.json(settings);
-  });
-  customer("post","/api/coupons/redeem",async(req,res)=>{
-    const code=String(req.body?.code||"").trim().toUpperCase();if(!/^[A-Z0-9_-]{3,40}$/.test(code))throw fail("Informe um código válido.");
-    const r=await tx(pool,async c=>{
-      await lockWallet(c,uid(req));
-      const q=await c.query("SELECT * FROM promo_coupons WHERE code=$1 FOR UPDATE",[code]),coupon=q.rows[0];
-      if(!coupon||!coupon.active)throw fail("Cupom inválido ou desativado.",404);
-      const used=await c.query("SELECT COUNT(*) AS used,COUNT(*) FILTER(WHERE user_id=$2) AS mine FROM promo_coupon_redemptions WHERE coupon_id=$1",[coupon.id,uid(req)]);
-      if(Number(used.rows[0].mine))throw fail("Você já resgatou este cupom.",409);
-      if(Number(used.rows[0].used)>=coupon.max_uses)throw fail("Limite de resgates atingido.",409);
-      const amount=coupon.mode==="fixed"?coupon.min_cents:crypto.randomInt(coupon.min_cents,coupon.max_cents+1);
-      const ins=await c.query("INSERT INTO promo_coupon_redemptions(coupon_id,user_id,amount_cents) VALUES($1,$2,$3) RETURNING id",[coupon.id,uid(req),amount]);
-      const balance=await changeWallet(c,uid(req),amount,"coupon",ins.rows[0].id);
-      return {amount_cents:amount,balance_cents:balance};
-    });res.json(r);
-  });
-  admin("get","/api/admin/coupons",async(req,res)=>{
-    const r=await pool.query("SELECT c.*,(SELECT COUNT(*) FROM promo_coupon_redemptions r WHERE r.coupon_id=c.id)::int AS used FROM promo_coupons c ORDER BY c.id DESC");res.json(r.rows);
-  });
-  admin("post","/api/admin/coupons",async(req,res)=>{
-    const a=parseCoupon(req.body);const r=await pool.query("INSERT INTO promo_coupons(code,mode,min_cents,max_cents,max_uses,active) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[a.code,a.mode,a.min,a.max,a.uses,a.active]);res.status(201).json(r.rows[0]);
-  });
-  admin("put","/api/admin/coupons/:id",async(req,res)=>{
-    if(!isId(req.params.id))throw fail("Cupom inválido.");const a=parseCoupon(req.body);
-    const r=await tx(pool,async c=>{
-      const q=await c.query("SELECT id FROM promo_coupons WHERE id=$1 FOR UPDATE",[req.params.id]);if(!q.rowCount)throw fail("Cupom não encontrado.",404);
-      const n=await c.query("SELECT COUNT(*) AS used FROM promo_coupon_redemptions WHERE coupon_id=$1",[req.params.id]);if(a.uses<Number(n.rows[0].used))throw fail("O limite não pode ser menor que os resgates já feitos.");
-      return (await c.query("UPDATE promo_coupons SET code=$1,mode=$2,min_cents=$3,max_cents=$4,max_uses=$5,active=$6 WHERE id=$7 RETURNING *",[a.code,a.mode,a.min,a.max,a.uses,a.active,req.params.id])).rows[0];
-    });res.json(r);
-  });
-  customer("put","/api/wallet/pix",async(req,res)=>{
-    const a=parsePix(req.body);
-    await pool.query("INSERT INTO promo_pix_keys(user_id,key_type,pix_key) VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET key_type=EXCLUDED.key_type,pix_key=EXCLUDED.pix_key,updated_at=NOW()",[uid(req),a.type,a.key]);
-    res.json({type:a.type,masked:maskKey(a.key)});
-  });
-  customer("post","/api/wallet/withdrawals",async(req,res)=>{
-    const amount=cents(req.body?.amount),requestId=String(req.body?.request_id||"");
-    if(amount<MIN_WITHDRAW)throw fail("Saque mínimo de R$ 1,00.");
-    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId))throw fail("Solicitação inválida.");
-    const fee=feeFor(amount);
-    const r=await tx(pool,async c=>{
-      const balance=await lockWallet(c,uid(req));
-      const prev=await c.query("SELECT id,amount_cents,fee_cents,net_cents,status,created_at,due_at FROM promo_withdrawals WHERE user_id=$1 AND request_id=$2",[uid(req),requestId]);
-      if(prev.rowCount)return prev.rows[0];
-      if(balance<amount)throw fail("Saldo disponível insuficiente.");
-      const p=await c.query("SELECT key_type,pix_key FROM promo_pix_keys WHERE user_id=$1",[uid(req)]);if(!p.rowCount)throw fail("Cadastre sua chave Pix antes de solicitar.");
-      const k=p.rows[0];
-      const w=await c.query("INSERT INTO promo_withdrawals(user_id,request_id,amount_cents,fee_cents,net_cents,key_type,pix_key) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,amount_cents,fee_cents,net_cents,status,created_at,due_at",[uid(req),requestId,amount,fee,amount-fee,k.key_type,k.pix_key]);
-      await changeWallet(c,uid(req),-amount,"withdrawal",w.rows[0].id);
-      return w.rows[0];
-    });res.status(201).json(r);
-  });
-  admin("get","/api/admin/withdrawals",async(req,res)=>{
-    const r=await pool.query(`SELECT w.id,w.amount_cents,w.fee_cents,w.net_cents,w.status,w.created_at,w.due_at,w.resolved_at,w.resolution_note,
-      w.key_type,CASE WHEN w.status='pending' THEN w.pix_key ELSE NULL END AS pix_key,u.name,u.email
-      FROM promo_withdrawals w JOIN users u ON u.id=w.user_id ORDER BY (w.status='pending') DESC,w.created_at DESC`);
-    res.json(r.rows);
-  });
-  admin("patch","/api/admin/withdrawals/:id",async(req,res)=>{
-    const id=String(req.params.id),action=req.body?.status,note=String(req.body?.note||"").trim();
-    if(!/^\d{1,15}$/.test(id)||!["paid","cancelled"].includes(action))throw fail("Operação inválida.");
-    if(note.length>300||(action==="paid"&&!note))throw fail("Informe a referência do Pix realizado (até 300 caracteres).");
-    const result=await tx(pool,async c=>{
-      const pre=await c.query("SELECT user_id FROM promo_withdrawals WHERE id=$1",[id]);if(!pre.rowCount)throw fail("Saque não encontrado.",404);
-      const customerId=pre.rows[0].user_id;
-      await lockWallet(c,customerId);
-      const q=await c.query("SELECT * FROM promo_withdrawals WHERE id=$1 FOR UPDATE",[id]);const w=q.rows[0];
-      if(w.status!=="pending")throw fail("Este saque já foi processado.",409);
-      if(action==="cancelled")await changeWallet(c,customerId,Number(w.amount_cents),"refund",w.id);
-      const r=await c.query("UPDATE promo_withdrawals SET status=$1,resolved_at=NOW(),resolved_by=$2,resolution_note=$3 WHERE id=$4 RETURNING id,status,resolved_at",[action,uid(req),note,id]);
-      return r.rows[0];
-    });res.json(result);
-  });
-}
-module.exports={init,install,cents,feeFor,parseConfig,parseCoupon,parsePix,scheduleState};
+module.exports={init,install,productInput,nameFields,id,int};
