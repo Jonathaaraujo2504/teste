@@ -1,3 +1,4 @@
+const demoWallet=require("./demo-wallet");
 const commerce=require("./commerce");
 const promo=require("./promo");
 const loyalty=require("./loyalty");
@@ -94,6 +95,7 @@ async function init() {
     ('support_email',''),('currency','BRL')
     ON CONFLICT(setting_key) DO NOTHING`);
   await store.init(pool);
+  await demoWallet.init(pool);
   await commerce.init(pool);
   await promo.init(pool);
   await loyalty.init(pool);
@@ -203,8 +205,11 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
   const code = require("crypto").randomBytes(4).toString("hex").toUpperCase();
   try {
     const hash=await bcrypt.hash(password,12);
-    const result=await pool.query("INSERT INTO users(name,email,password_hash,referral_code,surname,phone) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
-      [name.trim(),email,hash,code,surname.trim(),phone.trim()]);
+    const referral=String(req.body.referral_code||'').trim().toUpperCase();
+    const ref=referral?await pool.query("SELECT id FROM users WHERE referral_code=$1 AND role='customer'",[referral]):null;
+    if(referral&&!ref.rowCount)return res.status(400).json({error:"Código de indicação inválido."});
+    const result=await pool.query("INSERT INTO users(name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *",
+      [name.trim(),email,hash,code,surname.trim(),phone.trim(),ref?.rows[0]?.id||null,req.ip]);
     startSession(req,res,result.rows[0],201);
   } catch(e) { if(e.code==="23505") return res.status(409).json({error:"Este e-mail já está cadastrado."}); throw e; }
 }));
@@ -212,6 +217,7 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   const {email,password}=req.body;
   const r=await pool.query("SELECT * FROM users WHERE LOWER(TRIM(email))=$1",[normalizeEmail(email)]);
   if(!r.rowCount || (r.rows[0].role==="admin" && !isAdmin(r.rows[0])) || typeof password!=="string" || !(await bcrypt.compare(password,r.rows[0].password_hash))) return res.status(401).json({error:"E-mail ou senha incorretos."});
+  await pool.query("UPDATE users SET last_ip=$1 WHERE id=$2",[req.ip,r.rows[0].id]);
   startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
@@ -235,6 +241,7 @@ app.put("/api/admin/team/:id",requireAuth,requireAdmin,requireOwner,asyncRoute(a
 
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
+demoWallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer});
