@@ -12,3 +12,12 @@ console.log('PASS: BRL hero and restored administrative navigation (static UI te
 for(const file of ['public/store-ui.js','public/index.html','public/archive-ui.js'])assert.doesNotMatch(fs.readFileSync(file,'utf8'),/cr\.|crédito|pontos de loja/i);
 assert.match(html,/BRL 3/);
 assert.match(fs.readFileSync('server.js','utf8'),/version:"BRL-3"/);
+
+const zeroHistory={legacy_balance_cents:null,tables:Object.fromEntries(["wallets","entries","checkin","coupons","redemptions","withdrawals","orders","items"].map(k=>[k,true])),entries:[],checkins:[],redemptions:[],withdrawals:[],orders:[]};
+context.zeroHistory=zeroHistory;
+assert.match(vm.runInContext('legacyHero(zeroHistory)',context),/R\$\s0,00/);
+assert.match(vm.runInContext('legacyHero({...zeroHistory,entries:[{delta_cents:500}]})',context),/Saldo não localizado/);
+assert.match(vm.runInContext('legacyHero({...zeroHistory,tables:{...zeroHistory.tables,wallets:false}})',context),/Saldo não localizado/);
+assert.match(vm.runInContext('legacyHero({...zeroHistory,legacy_balance_cents:50182})',context),/R\$\s501,82/);
+assert.match(html,/BRL 3\.1/);
+console.log("PASS: new account zero display, recorded amount preserved, missing data not treated as zero");
