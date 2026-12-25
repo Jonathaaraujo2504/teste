@@ -205,7 +205,7 @@ body.client-mode{background:radial-gradient(ellipse at 20% 0%,#bfd7ff,#e8effc 52
 .shop-chip.ended{background:#edf0f7;color:#7182a0}
 .shop-card-main h3{margin:6px 0;color:#16396f;font-size:17px;overflow-wrap:anywhere;letter-spacing:-.02em}
 .shop-muted,.shop-product-card p{color:#6e81a4;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
-.shop-product-card p{min-height:36px;margin:14px 0}
+.shop-product-card p{min-height:36px;margin:14px 0} 
 .shop-product-data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:11px 0 15px}
 .shop-product-data>div{background:#f2f6ff;border-radius:12px;padding:10px 8px;display:grid;gap:5px;min-width:0}.shop-product-data small,.shop-order-info small{color:#7085a8;font-size:10px}.shop-product-data strong,.shop-order-info strong{color:#204b94;font-size:13px;overflow-wrap:anywhere}
 .shop-product-card>.primary,.shop-product-card>.btn{width:100%;border-radius:15px;min-height:43px}.shop-product-card>.primary .ui-ico{width:16px;height:16px}
