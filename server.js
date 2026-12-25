@@ -57,18 +57,21 @@ async function init() {
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
     ('support_email',''),('currency','EUR'),('commission_rate','5')
     ON CONFLICT(setting_key) DO NOTHING`);
-  const email = process.env.ADMIN_EMAIL || "admin@teste.com";
-  const exists = await pool.query("SELECT id FROM users WHERE email=$1", [email]);
+  const email = String(process.env.ADMIN_EMAIL || "admin@teste.com").trim().toLowerCase();
+  const exists = await pool.query("SELECT id FROM users WHERE LOWER(email)=LOWER($1)", [email]);
   if (!exists.rowCount) {
     const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "TroqueEstaSenha123!", 12);
     await pool.query("INSERT INTO users(name,email,password_hash,role,referral_code) VALUES($1,$2,$3,'admin',$4)",
       [process.env.ADMIN_NAME || "Administrador", email, hash, "TESTEADMIN"]);
     console.log("Admin inicial criado:", email);
   }
+  // ADMIN_EMAIL é o único e-mail autorizado a ter permissões administrativas.
+  await pool.query("UPDATE users SET role=CASE WHEN LOWER(email)=LOWER($1) THEN 'admin' ELSE 'customer' END", [email]);
 }
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 const requireAuth = (req,res,next) => req.session.user ? next() : res.status(401).json({error:"Faça login para continuar."});
-const requireAdmin = (req,res,next) => req.session.user?.role === "admin" ? next() : res.status(403).json({error:"Acesso restrito ao administrador."});
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "admin@teste.com").trim().toLowerCase();
+const requireAdmin = (req,res,next) => (req.session.user?.role === "admin" && String(req.session.user.email||"").toLowerCase() === ADMIN_EMAIL) ? next() : res.status(403).json({error:"Acesso restrito ao administrador."});
 const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:u.role,referralCode:u.referral_code});
 
 app.get("/api/health", (req,res) => res.json({ok:true, app:"TESTE"}));
@@ -107,7 +110,7 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
 }));
 app.post("/api/login", asyncRoute(async(req,res)=>{
   const {email,password}=req.body;
-  const r=await pool.query("SELECT * FROM users WHERE email=$1",[String(email||"").toLowerCase()]);
+  const r=await pool.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1)",[String(email||"").toLowerCase()]);
   if(!r.rowCount || !(await bcrypt.compare(password||"",r.rows[0].password_hash))) return res.status(401).json({error:"E-mail ou senha incorretos."});
   req.session.regenerate(err=>{ if(err) return res.status(500).json({error:"Não foi possível iniciar sessão."}); req.session.user=cleanUser(r.rows[0]); res.json({user:req.session.user}); });
 }));
@@ -185,7 +188,7 @@ app.put("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
  const {name}=req.body;if(!name?.trim())return res.status(400).json({error:"Informe seu nome."});
  const r=await pool.query("UPDATE users SET name=$1 WHERE id=$2 RETURNING id,name,email,role,referral_code",[name.trim(),req.session.user.id]);req.session.user={...req.session.user,name:r.rows[0].name};res.json(r.rows[0]);
 }));
-app.get("/admin", (req,res)=>res.sendFile(path.join(__dirname,"public","admin.html")));
+app.get("/admin", (req,res)=>res.redirect("/"));
 app.use(express.static(path.join(__dirname,"public")));
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
