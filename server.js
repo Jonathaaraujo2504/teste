@@ -43,6 +43,9 @@ async function init() {
       product_id INTEGER REFERENCES products(id), product_name TEXT NOT NULL,
       quantity INTEGER NOT NULL, unit_price NUMERIC(12,2) NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS site_settings (
+      setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS commissions (
       id SERIAL PRIMARY KEY, referrer_id INTEGER REFERENCES users(id),
       order_id INTEGER REFERENCES orders(id), amount NUMERIC(12,2) NOT NULL,
@@ -50,6 +53,10 @@ async function init() {
       UNIQUE(referrer_id, order_id)
     );
   `);
+  await pool.query(`INSERT INTO site_settings(setting_key,setting_value) VALUES
+    ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
+    ('support_email',''),('currency','EUR'),('commission_rate','5')
+    ON CONFLICT(setting_key) DO NOTHING`);
   const email = process.env.ADMIN_EMAIL || "admin@teste.com";
   const exists = await pool.query("SELECT id FROM users WHERE email=$1", [email]);
   if (!exists.rowCount) {
@@ -65,6 +72,26 @@ const requireAdmin = (req,res,next) => req.session.user?.role === "admin" ? next
 const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:u.role,referralCode:u.referral_code});
 
 app.get("/api/health", (req,res) => res.json({ok:true, app:"TESTE"}));
+app.get("/api/site-config", asyncRoute(async(req,res)=>{
+  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings");
+  res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
+}));
+app.get("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings ORDER BY setting_key");
+  res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
+}));
+app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
+  const {site_name,site_description,support_email,currency,commission_rate}=req.body;
+  const rate=Number(commission_rate);
+  if(!String(site_name||'').trim() || String(site_name).length>60) return res.status(400).json({error:"Informe um nome de loja com até 60 caracteres."});
+  if(!Number.isFinite(rate)||rate<0||rate>100) return res.status(400).json({error:"A comissão deve estar entre 0 e 100%."});
+  if(!["EUR","BRL","USD"].includes(currency)) return res.status(400).json({error:"Moeda inválida."});
+  if(support_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(support_email)) return res.status(400).json({error:"E-mail de suporte inválido."});
+  const values={site_name:String(site_name).trim(),site_description:String(site_description||'').trim().slice(0,180),support_email:String(support_email||'').trim(),currency,commission_rate:String(rate)};
+  const client=await pool.connect();
+  try { await client.query("BEGIN"); for(const [k,v] of Object.entries(values)) await client.query("INSERT INTO site_settings(setting_key,setting_value) VALUES($1,$2) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",[k,v]); await client.query("COMMIT"); res.json(values); }
+  catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
+}));
 app.post("/api/register", asyncRoute(async(req,res)=>{
   const {name,email,password,referralCode} = req.body;
   if(!name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"") || (password||"").length<8)
@@ -134,7 +161,9 @@ app.post("/api/orders",requireAuth,asyncRoute(async(req,res)=>{
     const o=await client.query("INSERT INTO orders(user_id,total) VALUES($1,$2) RETURNING *",[req.session.user.id,total]);
     for(const l of lines)await client.query("INSERT INTO order_items(order_id,product_id,product_name,quantity,unit_price) VALUES($1,$2,$3,$4,$5)",[o.rows[0].id,l.product.id,l.product.name,l.qty,l.product.price]);
     const buyer=await client.query("SELECT referred_by FROM users WHERE id=$1",[req.session.user.id]);
-    if(buyer.rows[0].referred_by)await client.query("INSERT INTO commissions(referrer_id,order_id,amount) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[buyer.rows[0].referred_by,o.rows[0].id,total*0.05]);
+    const cfg=await client.query("SELECT setting_value FROM site_settings WHERE setting_key='commission_rate'");
+    const commissionRate=Number(cfg.rows[0]?.setting_value ?? 5)/100;
+    if(buyer.rows[0].referred_by && commissionRate>0)await client.query("INSERT INTO commissions(referrer_id,order_id,amount) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[buyer.rows[0].referred_by,o.rows[0].id,total*commissionRate]);
     await client.query("COMMIT");res.status(201).json(o.rows[0]);
   }catch(e){await client.query("ROLLBACK");res.status(400).json({error:e.message});}finally{client.release();}
 }));
