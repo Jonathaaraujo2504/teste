@@ -8,3 +8,7 @@ assert.doesNotMatch(vm.runInContext('legacyHero({legacy_balance_cents:50182})',c
 const html=fs.readFileSync('public/index.html','utf8');
 for(const p of ['adminCheckin','adminCoupons','adminWithdrawals','referral','commissions']){assert.match(html,new RegExp('admin-only" data-page="'+p+'"'));assert.equal(vm.runInContext('Object.hasOwn(archiveAdminPages,'+JSON.stringify(p)+')',context),true);}
 console.log('PASS: BRL hero and restored administrative navigation (static UI test)');
+
+for(const file of ['public/store-ui.js','public/index.html','public/archive-ui.js'])assert.doesNotMatch(fs.readFileSync(file,'utf8'),/cr\.|crédito|pontos de loja/i);
+assert.match(html,/BRL 3/);
+assert.match(fs.readFileSync('server.js','utf8'),/version:"BRL-3"/);
