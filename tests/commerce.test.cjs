@@ -3,7 +3,7 @@ assert.equal(c.cents("1,29"),129);assert.equal(c.cents("122.00"),12200);assert.t
 assert.deepEqual(c.couponInput({code:"abc-1",discount:"1.50",max_uses:"2",valid_until:"2027-01-30",active:true}),["ABC-1",150,2,"2027-01-30",true]);
 assert.throws(()=>c.couponInput({code:"bad",discount:"0",max_uses:1,valid_until:"2027-01-30"}));
 const routes=new Map(),app={};for(const m of ["get","post","put"])app[m]=(path,...h)=>routes.set(m+":"+path,h);
-const auth=()=>{},admin=()=>{},customer=()=>{};let resultOrder=null,stock=4,loyaltyPoints=0,claims=0,previousNote=null;
+const auth=()=>{},admin=()=>{},customer=()=>{};let rewardBalance=0;let resultOrder=null,stock=4,loyaltyPoints=0,claims=0,previousNote=null;
 const rows=r=>({rows:r,rowCount:r.length});
 async function query(sql,args=[]){
  if(/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql))return rows([]);
@@ -22,8 +22,11 @@ async function query(sql,args=[]){
  if(sql.startsWith("SELECT * FROM retail_orders WHERE id="))return rows(resultOrder?[resultOrder]:[]);
  if(sql.startsWith("UPDATE products SET stock=stock-1")){stock--;return rows([{id:3}])}
  if(sql.startsWith("UPDATE retail_orders SET status='paid'")){resultOrder.status="paid";return rows([resultOrder])}
+ if(sql.startsWith("SELECT balance_cents FROM promo_wallets"))return rows([{balance_cents:rewardBalance}]);
+ if(sql.startsWith("INSERT INTO promo_wallets")||sql.startsWith("INSERT INTO promo_entries"))return rows([]);
+ if(sql.startsWith("UPDATE promo_wallets")){rewardBalance=args[1];return rows([])}
  if(sql.startsWith("SELECT id FROM retail_checkin_config"))return rows([{id:1}]);
- if(sql.startsWith("SELECT active,start_date"))return rows([{active:true,cycle_day:1,days:7,now_time:"12:00",opens:"00:00",closes:"23:59",today:"2026-12-25"}]);
+ if(sql.startsWith("SELECT active,start_date"))return rows([{active:true,reward_cents:50,cycle_day:1,days:7,now_time:"12:00",opens:"00:00",closes:"23:59",today:"2026-12-25"}]);
  if(sql.startsWith("INSERT INTO retail_checkins"))return rows(claims++?[]:[{id:1}]);
  if(sql.startsWith("SELECT id,total_cents FROM retail_orders"))return rows(resultOrder&&resultOrder.status==="paid"&&args[1]===2?[resultOrder]:[]);
  if(sql.startsWith("SELECT new_cents FROM retail_payment_corrections"))return rows(previousNote?[previousNote]:[]);
@@ -46,7 +49,7 @@ const call=(m,p,body={},params={},actor=2)=>new Promise((resolve,reject)=>{let c
  out=await call("post","/api/retail/orders/:id/review",{action:"paid",received:"120.71",payment_ref:"receipt1",verified:false},{id:1},1);assert.equal(out.code,400);assert.equal(stock,4);
  out=await call("post","/api/retail/orders/:id/review",{action:"paid",received:"120.71",payment_ref:"receipt1",verified:true},{id:1},1);assert.equal(out.code,200);assert.equal(out.body.status,"paid");assert.equal(stock,3);assert.equal(loyaltyPoints,3);
  out=await call("post","/api/retail/orders/:id/review",{action:"paid",received:"120.71",payment_ref:"receipt1",verified:true},{id:1},1);assert.equal(out.code,409);assert.equal(stock,3);
- out=await call("post","/api/retail/checkin/me");assert.equal(out.code,200);out=await call("post","/api/retail/checkin/me");assert.equal(out.code,409);
+ out=await call("post","/api/retail/checkin/me");assert.equal(out.code,200);out=await call("post","/api/retail/checkin/me");assert.equal(out.code,409);assert.equal(rewardBalance,50);
  const correction={order_id:1,amount:"120.70",document_ref:"receipt-audit",reason:"Divergência documentada",verified:true};
  out=await call("post","/api/retail/customers/:id/payments",correction,{id:5},1);assert.equal(out.code,404);
  out=await call("post","/api/retail/customers/:id/payments",correction,{id:2},1);assert.equal(out.body.old_cents,12071);assert.equal(out.body.new_cents,12070);assert.equal(resultOrder.total_cents,12071);
