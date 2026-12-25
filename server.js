@@ -185,6 +185,7 @@ app.put("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
  const {name}=req.body;if(!name?.trim())return res.status(400).json({error:"Informe seu nome."});
  const r=await pool.query("UPDATE users SET name=$1 WHERE id=$2 RETURNING id,name,email,role,referral_code",[name.trim(),req.session.user.id]);req.session.user={...req.session.user,name:r.rows[0].name};res.json(r.rows[0]);
 }));
+app.get("/admin", (req,res)=>res.sendFile(path.join(__dirname,"public","admin.html")));
 app.use(express.static(path.join(__dirname,"public")));
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
