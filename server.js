@@ -6,16 +6,29 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const helmet = require("helmet");
 const path = require("path");
+const crypto = require("crypto");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL?.includes("localhost") ? false : { rejectUnauthorized: false } });
 const PORT = process.env.PORT || 3000;
+const normalizeEmail = value => String(value || "").trim().toLowerCase();
+const ADMIN_EMAIL = normalizeEmail(process.env.ADMIN_EMAIL);
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const adminEnabled = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ADMIN_EMAIL) &&
+  ADMIN_PASSWORD.length >= 8 && Buffer.byteLength(ADMIN_PASSWORD, "utf8") <= 72;
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+if (!process.env.SESSION_SECRET) console.warn("SESSION_SECRET ausente; sessões serão reiniciadas a cada deploy.");
+// Railway termina o HTTPS no proxy, não diretamente no processo Node.
+app.set("trust proxy", 1);
+const adminVersion = adminEnabled
+  ? crypto.createHmac("sha256", SESSION_SECRET).update(JSON.stringify([ADMIN_EMAIL, ADMIN_PASSWORD])).digest("hex")
+  : null;
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
 app.use(session({
   store: new PgSession({ pool, createTableIfMissing: true }),
-  secret: process.env.SESSION_SECRET || "development-only-change-this-secret",
+  secret: SESSION_SECRET,
   resave: false, saveUninitialized: false,
   cookie: { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 7*24*60*60*1000 }
 }));
@@ -57,22 +70,75 @@ async function init() {
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
     ('support_email',''),('currency','EUR'),('commission_rate','5')
     ON CONFLICT(setting_key) DO NOTHING`);
-  const email = String(process.env.ADMIN_EMAIL || "admin@teste.com").trim().toLowerCase();
-  const exists = await pool.query("SELECT id FROM users WHERE LOWER(email)=LOWER($1)", [email]);
-  if (!exists.rowCount) {
-    const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "TroqueEstaSenha123!", 12);
-    await pool.query("INSERT INTO users(name,email,password_hash,role,referral_code) VALUES($1,$2,$3,'admin',$4)",
-      [process.env.ADMIN_NAME || "Administrador", email, hash, "TESTEADMIN"]);
-    console.log("Admin inicial criado:", email);
+  // Nunca criar uma conta administrativa com credenciais padrão públicas.
+  if (!adminEnabled) {
+    console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
+    return;
   }
-  // ADMIN_EMAIL é o único e-mail autorizado a ter permissões administrativas.
-  await pool.query("UPDATE users SET role=CASE WHEN LOWER(email)=LOWER($1) THEN 'admin' ELSE 'customer' END", [email]);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query(
+      "SELECT id, password_hash FROM users WHERE LOWER(TRIM(email))=$1 ORDER BY id FOR UPDATE",
+      [ADMIN_EMAIL]
+    );
+    if (existing.rowCount > 1) throw new Error("Existem contas duplicadas para ADMIN_EMAIL. Corrija os e-mails no banco.");
+    let adminId;
+    if (existing.rowCount) {
+      // ADMIN_PASSWORD no Railway é a fonte de verdade, inclusive para contas antigas.
+      const account = existing.rows[0];
+      const hash = await bcrypt.compare(ADMIN_PASSWORD, account.password_hash)
+        ? account.password_hash : await bcrypt.hash(ADMIN_PASSWORD, 12);
+      await client.query("UPDATE users SET email=$1,password_hash=$2,role='admin' WHERE id=$3",
+        [ADMIN_EMAIL, hash, account.id]);
+      adminId = account.id;
+    } else {
+      const hash = await bcrypt.hash(ADMIN_PASSWORD, 12);
+      const code = crypto.randomBytes(8).toString("hex").toUpperCase();
+      const result = await client.query(
+        "INSERT INTO users(name,email,password_hash,role,referral_code) VALUES($1,$2,$3,'admin',$4) RETURNING id",
+        [process.env.ADMIN_NAME || "Administrador", ADMIN_EMAIL, hash, code]
+      );
+      adminId = result.rows[0].id;
+    }
+    await client.query("UPDATE users SET role='customer' WHERE role='admin' AND id<>$1", [adminId]);
+    await client.query("COMMIT");
+    console.log("Admin configurado com sucesso:", ADMIN_EMAIL);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
 }
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
+const isAdmin = user => adminEnabled && user?.role === "admin" && normalizeEmail(user.email) === ADMIN_EMAIL;
 const requireAuth = (req,res,next) => req.session.user ? next() : res.status(401).json({error:"Faça login para continuar."});
-const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "admin@teste.com").trim().toLowerCase();
-const requireAdmin = (req,res,next) => (req.session.user?.role === "admin" && String(req.session.user.email||"").toLowerCase() === ADMIN_EMAIL) ? next() : res.status(403).json({error:"Acesso restrito ao administrador."});
-const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:u.role,referralCode:u.referral_code});
+const requireAdmin = (req,res,next) => isAdmin(req.session.user) && req.session.adminVersion === adminVersion
+  ? next() : res.status(403).json({error:"Acesso restrito ao administrador."});
+const cleanUser = u => ({id:u.id,name:u.name,email:u.email,role:isAdmin(u)?"admin":"customer",referralCode:u.referral_code});
+
+// Invalidar sessões administrativas antigas e sessões de clientes promovidos a admin.
+// A versão é guardada apenas no servidor; nenhuma senha é enviada ao navegador.
+app.use("/api", (req,res,next) => {
+  res.set("Cache-Control", "no-store");
+  const user = req.session.user;
+  if (user && ((user.role === "admin" && (!isAdmin(user) || req.session.adminVersion !== adminVersion)) ||
+      (user.role !== "admin" && adminEnabled && normalizeEmail(user.email) === ADMIN_EMAIL))) {
+    delete req.session.user;
+    delete req.session.adminVersion;
+  }
+  next();
+});
+function startSession(req,res,user,status=200) {
+  req.session.regenerate(err => {
+    if (err) return res.status(500).json({error:"Não foi possível iniciar sessão."});
+    req.session.user = cleanUser(user);
+    if (isAdmin(user)) req.session.adminVersion = adminVersion;
+    req.session.save(err => {
+      if (err) return res.status(500).json({error:"Não foi possível salvar a sessão. Tente novamente."});
+      res.status(status).json({user:req.session.user});
+    });
+  });
+}
 
 app.get("/api/health", (req,res) => res.json({ok:true, app:"TESTE"}));
 app.get("/api/site-config", asyncRoute(async(req,res)=>{
@@ -96,23 +162,25 @@ app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)
   catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
 }));
 app.post("/api/register", asyncRoute(async(req,res)=>{
-  const {name,email,password,referralCode} = req.body;
+  const {name,password,referralCode} = req.body;
+  const email = normalizeEmail(req.body.email);
   if(!name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"") || (password||"").length<8)
     return res.status(400).json({error:"Informe nome, e-mail válido e senha com pelo menos 8 caracteres."});
+  if (ADMIN_EMAIL && email === ADMIN_EMAIL) return res.status(409).json({error:"Este e-mail já está reservado. Use a opção Entrar."});
   const ref = referralCode ? await pool.query("SELECT id FROM users WHERE referral_code=$1",[referralCode.trim().toUpperCase()]) : {rows:[]};
   const code = require("crypto").randomBytes(4).toString("hex").toUpperCase();
   try {
     const hash=await bcrypt.hash(password,12);
     const result=await pool.query("INSERT INTO users(name,email,password_hash,referral_code,referred_by) VALUES($1,$2,$3,$4,$5) RETURNING *",
       [name.trim(),email.toLowerCase(),hash,code,ref.rows[0]?.id||null]);
-    req.session.user=cleanUser(result.rows[0]); res.status(201).json({user:req.session.user});
+    startSession(req,res,result.rows[0],201);
   } catch(e) { if(e.code==="23505") return res.status(409).json({error:"Este e-mail já está cadastrado."}); throw e; }
 }));
 app.post("/api/login", asyncRoute(async(req,res)=>{
   const {email,password}=req.body;
-  const r=await pool.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1)",[String(email||"").toLowerCase()]);
-  if(!r.rowCount || !(await bcrypt.compare(password||"",r.rows[0].password_hash))) return res.status(401).json({error:"E-mail ou senha incorretos."});
-  req.session.regenerate(err=>{ if(err) return res.status(500).json({error:"Não foi possível iniciar sessão."}); req.session.user=cleanUser(r.rows[0]); res.json({user:req.session.user}); });
+  const r=await pool.query("SELECT * FROM users WHERE LOWER(TRIM(email))=$1",[normalizeEmail(email)]);
+  if(!r.rowCount || (r.rows[0].role==="admin" && !isAdmin(r.rows[0])) || typeof password!=="string" || !(await bcrypt.compare(password,r.rows[0].password_hash))) return res.status(401).json({error:"E-mail ou senha incorretos."});
+  startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
@@ -188,7 +256,7 @@ app.put("/api/profile",requireAuth,asyncRoute(async(req,res)=>{
  const {name}=req.body;if(!name?.trim())return res.status(400).json({error:"Informe seu nome."});
  const r=await pool.query("UPDATE users SET name=$1 WHERE id=$2 RETURNING id,name,email,role,referral_code",[name.trim(),req.session.user.id]);req.session.user={...req.session.user,name:r.rows[0].name};res.json(r.rows[0]);
 }));
-app.get("/admin", (req,res)=>res.redirect("/"));
+app.get(["/admin","/admin.html"], (req,res)=>res.redirect("/"));
 app.use(express.static(path.join(__dirname,"public")));
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
