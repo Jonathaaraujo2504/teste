@@ -11,7 +11,7 @@ console.log('PASS: BRL hero and restored administrative navigation (static UI te
 
 for(const file of ['public/store-ui.js','public/index.html','public/archive-ui.js'])assert.doesNotMatch(fs.readFileSync(file,'utf8'),/cr\.|pontos de loja/i);
 assert.match(html,/BRL 3/);
-assert.match(fs.readFileSync('server.js','utf8'),/version:"BRL-3\.2"/);
+assert.match(fs.readFileSync('server.js','utf8'),/version:"BRL-3\.3"/);
 
 const zeroHistory={legacy_balance_cents:null,tables:Object.fromEntries(["wallets","entries","checkin","coupons","redemptions","withdrawals","orders","items"].map(k=>[k,true])),entries:[],checkins:[],redemptions:[],withdrawals:[],orders:[]};
 context.zeroHistory=zeroHistory;
@@ -19,9 +19,11 @@ assert.match(vm.runInContext('legacyHero(zeroHistory)',context),/R\$\s0,00/);
 assert.match(vm.runInContext('legacyHero({...zeroHistory,entries:[{delta_cents:500}]})',context),/Saldo não localizado/);
 assert.match(vm.runInContext('legacyHero({...zeroHistory,tables:{...zeroHistory.tables,wallets:false}})',context),/Saldo não localizado/);
 assert.match(vm.runInContext('legacyHero({...zeroHistory,legacy_balance_cents:50182})',context),/R\$\s501,82/);
-assert.match(html,/BRL 3\.2/);
+assert.match(html,/BRL 3\.3/);
 console.log("PASS: new account zero display, recorded amount preserved, missing data not treated as zero");
 
 const commerceUI=fs.readFileSync('public/commerce-ui.js','utf8');assert.match(html,/commerce-ui\.js/);assert.match(fs.readFileSync('public/store-ui.js','utf8'),/buyRetail/);assert.match(commerceUI,/Criar pedido/);assert.match(commerceUI,/Salvar cupom/);assert.match(commerceUI,/Salvar configuração/);
 
 assert.match(html,/promo-ui\.js/);assert.match(fs.readFileSync("public/promo-ui.js","utf8"),/não sacável/i);assert.match(commerceUI,/name="reward"/);assert.match(commerceUI,/use_credit/);
+
+assert.match(html,/data-page="adminGame"/);assert.match(html,/data-page="game"/);assert.match(html,/Painel ADM/);assert.match(html,/Ver loja como cliente/);assert.match(fs.readFileSync("public/game-ui.js","utf8"),/Regras e chances/);
