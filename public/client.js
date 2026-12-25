@@ -107,7 +107,7 @@ async function renderSupport(c){
     $("#supportList").onclick=e=>{const b=e.target.closest("[data-conversation]");if(b)selectConversation(Number(b.dataset.conversation))};
     chatTimer=setInterval(()=>refreshChat(),4000);
     await refreshChat(gen);
-  }else{
+  }else{ 
     c.innerHTML=`<section class="client-welcome"><div><p>Suporte e ajuda</p><h1>Atendimento</h1></div><button class="client-link" onclick="go('profile')">Voltar ›</button></section><div class="client-chat-wrap">${chatFrame(false)}</div><p class="chat-privacy">Esta conversa é privada entre você e a equipe de atendimento.</p>`;
     $("#chatInput").disabled=true;$("#chatForm button").disabled=true;
     try{
