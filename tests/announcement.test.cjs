@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict"),a=require("../announcement"),fs=require("node:fs");
+const png="data:image/png;base64,"+fs.readFileSync("public/announcement-banner.png").toString("base64");
+assert.deepEqual(a.validate({enabled:true,title:"  Bem-vindo  ",message:"  Olá  ",image:null}),{enabled:true,title:"Bem-vindo",message:"Olá",image:null});
+assert.equal(a.imageData(png),png);
+for(const value of ["https://example.com/a.png","data:image/svg+xml;base64,PHN2Zz4=","data:image/png;base64,AAAAAAAAAAAAAAAA", "data:image/jpeg;base64,"+"A".repeat(900000)])assert.throws(()=>a.imageData(value));
+assert.throws(()=>a.validate({enabled:"true",title:"A",message:"",image:null}));assert.throws(()=>a.validate({enabled:true,title:"",message:"",image:null}));assert.throws(()=>a.validate({enabled:true,title:"A",message:"a".repeat(501),image:null}));
+const routes={},app=Object.fromEntries(["get","put"].map(k=>[k,(p,...f)=>routes[k+p]=f]));
+let cfg={...a.DEFAULTS};const pool={query:async(sql,args)=>{if(sql.startsWith("SELECT"))return {rows:[cfg]};if(sql.startsWith("UPDATE")){cfg={enabled:args[0],title:args[1],message:args[2],image:args[3]};return {rows:[cfg]}}throw Error(sql)}};
+const auth=()=>{},admin=()=>{},customer=()=>{};a.install({app,pool,requireAuth:auth,requireAdmin:admin,requireCustomer:customer,asyncRoute:f=>f});
+assert.deepEqual(routes["get/api/announcement"].slice(0,2),[auth,customer]);
+for(const k of ["get/api/admin/announcement","put/api/admin/announcement"])assert.deepEqual(routes[k].slice(0,2),[auth,admin]);
+(async()=>{let body,status=200;const res={json(d){body=d;return this},status(s){status=s;return this}};await routes["put/api/admin/announcement"].at(-1)({body:{enabled:false,title:"Aviso",message:"A",image:png}},res);assert.equal(status,200);assert.equal(body.image,png);await routes["get/api/announcement"].at(-1)({},res);assert.deepEqual(body,{enabled:false});await routes["get/api/admin/announcement"].at(-1)({},res);assert.equal(body.title,"Aviso");await routes["put/api/admin/announcement"].at(-1)({body:{...cfg,image:"data:image/svg+xml;base64,WA=="}},res);assert.equal(status,400);assert.equal(cfg.image,png);console.log("Aviso inicial: conteúdo editável, upload validado, controle de acesso e aviso desativado OK.")})().catch(err=>{console.error(err);process.exit(1)});

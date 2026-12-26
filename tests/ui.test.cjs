@@ -11,7 +11,7 @@ console.log('PASS: BRL hero and restored administrative navigation (static UI te
 
 for(const file of ['public/store-ui.js','public/index.html','public/archive-ui.js'])assert.doesNotMatch(fs.readFileSync(file,'utf8'),/cr\.|pontos de loja/i);
 assert.match(html,/BRL 3/);
-assert.match(fs.readFileSync('server.js','utf8'),/version:"BRL-3\.3-cupom-fix"/);
+assert.match(fs.readFileSync('server.js','utf8'),/version:"BRL-3\.3-welcome-bonus"/);
 
 const zeroHistory={legacy_balance_cents:null,tables:Object.fromEntries(["wallets","entries","checkin","coupons","redemptions","withdrawals","orders","items"].map(k=>[k,true])),entries:[],checkins:[],redemptions:[],withdrawals:[],orders:[]};
 context.zeroHistory=zeroHistory;
