@@ -31,6 +31,40 @@ function renderCatalog(){
 function selectShopTab(t){shopTab=t;renderCatalog()}
 function selectCategory(t){shopFilter=t;renderCatalog()}
 function accountFields(p,admin=false){return `<div class="form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="80" required value="${esc(p.name)}"></div><div class="field"><label>Sobrenome</label><input name="surname" maxlength="100" value="${esc(p.surname||"")}"></div><div class="field"><label>Telefone</label><input name="phone" type="tel" maxlength="40" value="${esc(p.phone||"")}"></div><div class="field"><label>E-mail</label><input name="email" type="email" ${admin?"required":"disabled"} value="${esc(p.email)}"></div>${admin?'<div class="field wide"><label>Redefinir senha (opcional)</label><input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Deixe vazio para manter a senha"><small class="muted-text">Alterar e-mail ou senha encerra as sessões anteriores do cliente.</small></div>':""}</div>`}
+function profileAction(icon,label,description,target,color){
+ return `<button type="button" class="profile-action profile-${color}" onclick="go('${target}')"><span class="profile-action-icon">${ico(icon)}</span><span class="profile-action-copy"><strong>${label}</strong><small>${description}</small></span><span class="profile-action-arrow" aria-hidden="true">↗</span></button>`;
+}
+function neonProfile(p){
+ const fullName=[p.name,p.surname].filter(Boolean).join(" ").trim()||"Cliente";
+ const initials=fullName.split(/\s+/).slice(0,2).map(x=>x[0].toUpperCase()).join("");
+ const joined=p.created_at&&!Number.isNaN(Date.parse(p.created_at))?new Date(p.created_at).toLocaleDateString("pt-BR"):null;
+ const id=Number(p.id);
+ return `<section class="neon-profile">
+ <section class="profile-hero" aria-labelledby="profileTitle">
+  <div class="profile-hero-top"><h1 id="profileTitle">Meu perfil<span>.</span></h1><button type="button" class="profile-hero-edit" onclick="go('personal')">${ico("settings")} Editar perfil</button></div>
+  <div class="profile-hero-main"><div class="profile-orbit-avatar" aria-hidden="true"><div class="profile-avatar-inner">${esc(initials)}</div></div><div class="profile-hero-info"><h2>${esc(fullName)}</h2><p>${esc(p.email||"")}</p><div class="profile-hero-meta">${Number.isSafeInteger(id)&&id>0?`<span>ID #${id}</span>`:""}${joined?`<span>Desde ${esc(joined)}</span>`:""}</div></div></div>
+ </section>
+ <div class="neon-section-heading profile-section-title"><h2>Minha carteira</h2><button class="client-link" onclick="go('wallet')">Ver movimentações ›</button></div>
+ ${rewardBalanceCard()}
+ <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Acesso rápido</h2></div>
+ <div class="profile-action-grid">
+ ${profileAction("orders","Meus pedidos","Histórico de compras","orders","blue")}
+ ${profileAction("ticket","Resgatar cupom","Consultar cupom","coupon","gold")}
+ ${profileAction("calendar","Check-in","Participação diária","checkin","teal")}
+ ${profileAction("ticket","Jogos","Roleta, Minas e Crash","game","violet")}
+ </div></section>
+ <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Minha conta</h2></div>
+ <div class="profile-account-list">
+ ${menuRow(ico("user"),"Dados pessoais","Nome, sobrenome e telefone","go('personal')")}
+ ${menuRow(ico("wallet"),"Carteira","Saldos e movimentações","go('wallet')")}
+ ${menuRow(ico("orders"),"Histórico anterior","Valores e registros antigos","go('archive')")}
+ ${menuRow(ico("settings"),"Segurança","Alterar senha","go('settings')")}
+ </div></section>
+ <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Ajuda e suporte</h2></div>
+ <button type="button" class="profile-support-banner" onclick="go('support')"><span class="profile-support-icon">${ico("headset")}</span><span class="profile-support-text"><strong>Chat de suporte</strong><small>Fale com nossa equipe de atendimento</small></span><span aria-hidden="true">→</span></button>
+ <button type="button" class="profile-logout" onclick="logoutCustomer()">${ico("exit")} Sair da conta</button>
+ </section></section>`;
+}
 async function renderStore(c,requested,token){
  const admin=user?.role==="admin",same=()=>token===renderGeneration&&page===requested;
  c.innerHTML='<div class="empty">Carregando…</div>';
@@ -74,7 +108,7 @@ async function renderStore(c,requested,token){
   if(requested==="profile"||requested==="personal"){
    const p=await api("/profile");if(!same())return;
    if(requested==="personal"||admin){c.innerHTML=head("Dados pessoais")+`<div class="panel"><form id="personalForm">${accountFields(p)}<button class="primary">Salvar perfil</button></form></div>`;$("#personalForm").onsubmit=async e=>{e.preventDefault();try{const d=await api("/profile",{method:"PUT",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});user.name=d.name;toast("Perfil atualizado.");go("profile")}catch(e){toast(e.message)}};return}
-   c.innerHTML=`<section class="client-welcome"><div><p>Minha conta</p><h1>Meu perfil</h1></div></section><section class="profile-identity"><div class="profile-big-avatar">${esc(p.name.charAt(0))}</div><div><h2>${esc(p.name+" "+p.surname)}</h2><p>${esc(p.email)}</p><span>Cliente desde ${new Date(p.created_at).toLocaleDateString("pt-BR")}</span></div><button class="profile-edit" onclick="go('personal')">Editar</button></section>${rewardBalanceCard()}<section class="account-group"><h2>Minha conta</h2>${menuRow(ico("user"),"Dados pessoais","Nome, sobrenome e telefone","go('personal')")}${menuRow(ico("orders"),"Histórico de pedidos","","go('orders')")}${menuRow(ico("wallet"),"Carteira","","go('wallet')")}${menuRow(ico("orders"),"Histórico anterior","Consulta de valores e registros antigos","go('archive')")}${menuRow(ico("ticket"),"Resgatar cupom","Saldo disponível","go('coupon')")}${menuRow(ico("calendar"),"Check-in","Participação diária","go('checkin')")}${menuRow(ico("ticket"),"Jogos","Roleta e Minas","go('game')")}${menuRow(ico("settings"),"Segurança","Alterar senha","go('settings')")}</section><section class="account-group"><h2>Ajuda</h2>${menuRow(ico("headset"),"Chat de suporte","","go('support')")}${menuRow(ico("exit"),"Sair da conta","","logoutCustomer()","logout-row")}</section>`;return
+   c.innerHTML=neonProfile(p);return
   }
   if(requested==="settings"){
    c.innerHTML=head("Segurança")+(user.isOwner?'<div class="panel">Altere ADMIN_PASSWORD nas variáveis do serviço Railway.</div>':`<div class="panel"><form id="passwordForm"><div class="field"><label>Senha atual</label><input name="current" type="password" required autocomplete="current-password"></div><div class="field"><label>Nova senha</label><input name="password" type="password" required minlength="8" autocomplete="new-password"></div><button class="primary">Alterar senha</button></form></div>`);
