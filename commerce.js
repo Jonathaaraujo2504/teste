@@ -23,10 +23,19 @@ async function init(pool){await pool.query(`
  UNIQUE(user_id,request_id),CHECK(total_cents=price_cents-discount_cents));
  ALTER TABLE retail_orders ADD COLUMN IF NOT EXISTS daily_cents INTEGER NOT NULL DEFAULT 0 CHECK(daily_cents>=0);
  ALTER TABLE retail_orders ADD COLUMN IF NOT EXISTS wallet_paid_cents INTEGER NOT NULL DEFAULT 0 CHECK(wallet_paid_cents>=0 AND wallet_paid_cents<=total_cents);
+ -- Preserve rewards already credited by the former automatic system once.
+ ALTER TABLE retail_orders ADD COLUMN IF NOT EXISTS claimed_days INTEGER;
+ UPDATE retail_orders SET claimed_days=CASE WHEN status='paid' AND paid_at IS NOT NULL AND daily_cents>0 THEN
+   LEAST(duration_days,GREATEST(0,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date -
+     (paid_at AT TIME ZONE 'America/Sao_Paulo')::date)) ELSE 0 END WHERE claimed_days IS NULL;
+ ALTER TABLE retail_orders ALTER COLUMN claimed_days SET DEFAULT 0;
+ ALTER TABLE retail_orders ALTER COLUMN claimed_days SET NOT NULL;
  CREATE OR REPLACE VIEW purchased_cycles AS
  SELECT id,user_id,product_name,category_name,paid_at,duration_days,daily_cents,
+   claimed_days AS credited_days,
    LEAST(duration_days,GREATEST(0,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date -
-     (paid_at AT TIME ZONE 'America/Sao_Paulo')::date)) AS credited_days
+     (paid_at AT TIME ZONE 'America/Sao_Paulo')::date)) AS eligible_days,
+   product_id
  FROM retail_orders WHERE status='paid' AND paid_at IS NOT NULL;
  CREATE INDEX IF NOT EXISTS retail_orders_user ON retail_orders(user_id,status);
  CREATE INDEX IF NOT EXISTS retail_orders_coupon ON retail_orders(coupon_id,status);
@@ -45,17 +54,34 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  admin("get","/api/retail/coupons",async(r,s)=>s.json((await pool.query("SELECT c.*, c.valid_until::text AS valid_until,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='paid') AS uses,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='pending_payment') AS reserved FROM retail_coupons c ORDER BY c.id DESC")).rows));
  customer("get","/api/my-products",async(r,s)=>{
    const q=await pool.query(`
-     SELECT o.*,NOW() AS server_time,
+     SELECT o.*,CASE WHEN p.image_data IS NOT NULL THEN '/api/products/'||p.id||'/image?v='||p.image_revision ELSE NULL END AS image_url,
+       NOW() AS server_time,
        ((NOW() AT TIME ZONE 'America/Sao_Paulo')::date+1)::timestamp
          AT TIME ZONE 'America/Sao_Paulo' AS next_midnight
      FROM (
-       SELECT id::text,user_id,product_name,category_name,paid_at,duration_days,daily_cents,credited_days
+       SELECT id::text,user_id,product_name,category_name,paid_at,duration_days,daily_cents,credited_days,eligible_days,product_id
        FROM purchased_cycles WHERE user_id=$1
        UNION ALL
-       SELECT 'C-'||id,user_id,product_name,category_name,created_at,duration_days,0,0
+       SELECT 'C-'||id,user_id,product_name,category_name,created_at,duration_days,0,0,0,product_id
        FROM shop_orders WHERE user_id=$1
-     ) o ORDER BY paid_at DESC,id DESC`,[uid(r)]);
+     ) o LEFT JOIN products p ON p.id=o.product_id ORDER BY paid_at DESC,o.id DESC`,[uid(r)]);
    s.set('Cache-Control','no-store').json(q.rows);
+ });
+ // The wallet reads claimed_days from purchased_cycles, so credit is counted
+ // exactly once. Lock the same user row used by wallet updates.
+ customer("post","/api/my-products/:id/claim",async(r,s)=>{
+   const oid=id(r.params.id);
+   const result=await tx(pool,async c=>{
+     await c.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[uid(r)]);
+     const q=await c.query(`UPDATE retail_orders o SET claimed_days=v.eligible_days
+       FROM purchased_cycles v WHERE o.id=$1 AND o.user_id=$2 AND o.status='paid'
+       AND v.id=o.id AND v.daily_cents>0 AND v.eligible_days>o.claimed_days
+       RETURNING o.claimed_days-v.credited_days AS days,o.daily_cents`,[oid,uid(r)]);
+     if(!q.rowCount)throw bad("Nenhum resgate disponível para este produto.",409);
+     const days=Number(q.rows[0].days),amount=days*Number(q.rows[0].daily_cents);
+     return {ok:true,days,amount_cents:amount};
+   });
+   s.json(result);
  });
  auth("get","/api/retail/orders",async(r,s)=>{const a=r.session.user.role==="admin";s.json((await pool.query("SELECT "+orderSelect+",u.name AS customer FROM retail_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC",a?[]:[uid(r)])).rows)});
  customer("post","/api/retail/orders",async(r,s)=>{

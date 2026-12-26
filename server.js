@@ -5,6 +5,7 @@ const commerce=require("./commerce");
 const promo=require("./promo");
 const loyalty=require("./loyalty");
 const mines=require("./mines");
+const crash=require("./crash");
 const arcade=require("./arcade");
 const welcome=require("./welcome");
 require("dotenv").config();
@@ -106,6 +107,7 @@ async function init() {
   await loyalty.init(pool);
   await mines.init(pool);
   await arcade.init(pool);
+  await crash.init(pool);
   await welcome.init(pool);
   await announcement.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
@@ -270,6 +272,7 @@ promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 arcade.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+crash.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {

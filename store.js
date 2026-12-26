@@ -1,5 +1,6 @@
 "use strict";
 const bcrypt=require("bcryptjs");
+const {imageData}=require("./announcement");
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const int=(v,min,max,label)=>{const s=String(v??"");if(!/^\d+$/.test(s)||!Number.isSafeInteger(Number(s))||Number(s)<min||Number(s)>max)throw fail(label+" inválido.");return Number(s)};
 const id=v=>int(v,1,2147483647,"ID");
@@ -13,7 +14,7 @@ function dailyCents(value=0){
  if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(raw))throw fail("Informe o valor diário com até duas casas decimais.");
  return Math.round(Number(raw)*100);
 }
-const productInput=b=>({daily:dailyCents(b?.daily_amount),name:text(b?.name,100,"Nome"),description:text(b?.description??"",2000,"Descrição",false),price:brlPrice(b?.price),stock:int(b?.stock,0,1000000,"Estoque"),duration:int(b?.duration_days,1,3650,"Duração"),category:id(b?.category_id),limit:int(b?.user_limit,1,100,"Limite por produto"),points:int(b?.game_points??0,0,10000,"Pontos por compra"),active:b?.active===true});
+const productInput=b=>({imageChanged:Object.hasOwn(b||{},"image"),image:Object.hasOwn(b||{},"image")?imageData(b.image):null,daily:dailyCents(b?.daily_amount),name:text(b?.name,100,"Nome"),description:text(b?.description??"",2000,"Descrição",false),price:brlPrice(b?.price),stock:int(b?.stock,0,1000000,"Estoque"),duration:int(b?.duration_days,1,3650,"Duração"),category:id(b?.category_id),limit:int(b?.user_limit,1,100,"Limite por produto"),points:int(b?.game_points??0,0,10000,"Pontos por compra"),active:b?.active===true});
 async function init(pool){
  await pool.query(`
  ALTER TABLE users ADD COLUMN IF NOT EXISTS surname TEXT NOT NULL DEFAULT '';
@@ -27,6 +28,8 @@ async function init(pool){
  ALTER TABLE products ADD COLUMN IF NOT EXISTS daily_cents INTEGER NOT NULL DEFAULT 0 CHECK(daily_cents>=0);
  ALTER TABLE products ADD COLUMN IF NOT EXISTS duration_days INTEGER NOT NULL DEFAULT 30;
  ALTER TABLE products ADD COLUMN IF NOT EXISTS user_limit INTEGER NOT NULL DEFAULT 1;
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS image_data TEXT;
+ ALTER TABLE products ADD COLUMN IF NOT EXISTS image_revision INTEGER NOT NULL DEFAULT 0;
  CREATE TABLE IF NOT EXISTS shop_orders (
   id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),product_id INTEGER NOT NULL REFERENCES products(id),
   product_name TEXT NOT NULL,category_id INTEGER NOT NULL REFERENCES shop_categories(id),category_name TEXT NOT NULL,
@@ -56,10 +59,16 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail})
  const catInput=b=>({name:text(b?.name,80,"Nome"),description:text(b?.description??"",300,"Descrição",false),limit:int(b?.active_limit,1,100,"Limite por cliente"),active:b?.active===true});
  admin("post","/api/categories",async(r,s)=>{const p=catInput(r.body);s.status(201).json((await pool.query("INSERT INTO shop_categories(name,description,active_limit,active) VALUES($1,$2,$3,$4) RETURNING *",[p.name,p.description,p.limit,p.active])).rows[0])});
  admin("put","/api/categories/:id",async(r,s)=>{const p=catInput(r.body);const q=await pool.query("UPDATE shop_categories SET name=$1,description=$2,active_limit=$3,active=$4 WHERE id=$5 RETURNING *",[p.name,p.description,p.limit,p.active,id(r.params.id)]);if(!q.rowCount)throw fail("Categoria não encontrada.",404);s.json(q.rows[0])});
- auth("get","/api/products",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query(`SELECT p.id,p.name,p.description,p.price,p.stock,p.active,p.shop_category_id,p.duration_days,p.daily_cents,p.user_limit,p.game_points,c.name AS category_name,c.active_limit,c.active AS category_active
+ auth("get","/api/products",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query(`SELECT p.id,p.name,p.description,p.price,p.stock,p.active,p.shop_category_id,p.duration_days,p.daily_cents,p.user_limit,p.game_points,CASE WHEN p.image_data IS NOT NULL THEN '/api/products/'||p.id||'/image?v='||p.image_revision ELSE NULL END AS image_url,c.name AS category_name,c.active_limit,c.active AS category_active
  FROM products p LEFT JOIN shop_categories c ON c.id=p.shop_category_id ${a?"":"WHERE p.active=TRUE AND (c.active=TRUE OR p.shop_category_id IS NULL) AND p.price > 0"} ORDER BY p.created_at DESC`);s.json(q.rows)});
- admin("post","/api/products",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("INSERT INTO products(name,description,price,stock,active,shop_category_id,duration_days,user_limit,game_points,daily_cents) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,p.daily]);s.status(201).json(q.rows[0])});
- admin("put","/api/products/:id",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("UPDATE products SET name=$1,description=$2,price=$3,stock=$4,active=$5,shop_category_id=$6,duration_days=$7,user_limit=$8,game_points=$9,daily_cents=$10 WHERE id=$11 RETURNING *",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,p.daily,id(r.params.id)]);if(!q.rowCount)throw fail("Produto não encontrado.",404);s.json(q.rows[0])});
+ auth("get","/api/products/:id/image",async(r,s)=>{
+  const a=r.session.user.role==="admin";const q=await pool.query("SELECT p.image_data FROM products p LEFT JOIN shop_categories c ON c.id=p.shop_category_id WHERE p.id=$1 AND p.image_data IS NOT NULL "+(a?"":"AND ((p.active=TRUE AND (c.active=TRUE OR p.shop_category_id IS NULL) AND p.price>0) OR EXISTS(SELECT 1 FROM retail_orders o WHERE o.product_id=p.id AND o.user_id=$2 AND o.status='paid') OR EXISTS(SELECT 1 FROM shop_orders o WHERE o.product_id=p.id AND o.user_id=$2))"),a?[id(r.params.id)]:[id(r.params.id),uid(r)]);
+  if(!q.rowCount)throw fail("Imagem não encontrada.",404);
+  const data=imageData(q.rows[0].image_data);const m=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(data||"");if(!m)throw fail("Imagem não encontrada.",404);
+  s.set("Cache-Control","no-store");s.type(m[1]).send(Buffer.from(m[2],"base64"));
+ });
+ admin("post","/api/products",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("INSERT INTO products(name,description,price,stock,active,shop_category_id,duration_days,user_limit,game_points,daily_cents,image_data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,name,description,price,stock,active",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,p.daily,p.image]);s.status(201).json(q.rows[0])});
+ admin("put","/api/products/:id",async(r,s)=>{const p=productInput(r.body);const q=await pool.query("UPDATE products SET name=$1,description=$2,price=$3,stock=$4,active=$5,shop_category_id=$6,duration_days=$7,user_limit=$8,game_points=$9,daily_cents=$10,image_data=CASE WHEN $11 THEN $12 ELSE image_data END,image_revision=image_revision+CASE WHEN $11 THEN 1 ELSE 0 END WHERE id=$13 RETURNING id,name,description,price,stock,active",[p.name,p.description,p.price,p.stock,p.active,p.category,p.duration,p.limit,p.points,p.daily,p.imageChanged,p.image,id(r.params.id)]);if(!q.rowCount)throw fail("Produto não encontrado.",404);s.json(q.rows[0])});
  auth("get","/api/orders",async(r,s)=>{const a=r.session.user.role==="admin";const q=await pool.query("SELECT "+orderColumns+",u.name AS customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC",a?[]:[uid(r)]);s.json(q.rows)});
  auth("get","/api/dashboard",async(r,s)=>{const a=r.session.user.role==="admin",u=uid(r);const filter=a?"":"WHERE user_id=$1",args=a?[]:[u];
   const [k,customers,recent,catalog]=await Promise.all([pool.query("SELECT COUNT(*) count,COUNT(*) FILTER(WHERE expires_at>NOW()) active FROM shop_orders "+filter,args),pool.query("SELECT COUNT(*) count FROM users WHERE role='customer'"),pool.query("SELECT "+orderColumns+",u.name customer FROM shop_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC LIMIT 8",args),pool.query("SELECT COUNT(*) count FROM products")]);s.json({catalog:Number(catalog.rows[0].count),orders:Number(k.rows[0].count),active:Number(k.rows[0].active),customers:Number(customers.rows[0].count),recent:recent.rows})});

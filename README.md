@@ -1,3 +1,7 @@
+## Atualização: três jogos disponíveis e Crash de demonstração
+
+Consulte [JOGOS-ATUALIZADOS.md](JOGOS-ATUALIZADOS.md) para as regras atuais, [RESGATE-MANUAL.md](RESGATE-MANUAL.md) para os resgates diários e [IMAGENS-PRODUTOS.md](IMAGENS-PRODUTOS.md) para o upload de imagens. Estas seções substituem descrições antigas dos mesmos recursos.
+
 ## Bônus automático de cadastro
 
 Em Administração → Bônus de cadastro, defina o valor em reais (padrão R$ 10,00), ou desative. O crédito é lançado uma única vez no saldo disponível simulado na mesma transação PostgreSQL da criação de um cliente. Contas existentes e depósitos não são alterados; não há pagamentos reais. A configuração se mantém após novos deploys.
