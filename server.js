@@ -1,8 +1,12 @@
+const announcement=require("./announcement");
+const payments=require("./payments");
 const demoWallet=require("./demo-wallet");
 const commerce=require("./commerce");
 const promo=require("./promo");
 const loyalty=require("./loyalty");
 const mines=require("./mines");
+const arcade=require("./arcade");
+const welcome=require("./welcome");
 require("dotenv").config();
 const express = require("express");
 const session = require("express-session");
@@ -101,6 +105,9 @@ async function init() {
   await promo.init(pool);
   await loyalty.init(pool);
   await mines.init(pool);
+  await arcade.init(pool);
+  await welcome.init(pool);
+  await announcement.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -167,7 +174,7 @@ app.use("/api", asyncRoute(async (req,res,next) => {
  }
  next();
 }));
-function startSession(req,res,user,status=200) {
+function startSession(req,res,user,status=200,extra={}) {
   req.session.regenerate(err => {
     if (err) return res.status(500).json({error:"Não foi possível iniciar sessão."});
     req.session.user = cleanUser(user);
@@ -175,7 +182,7 @@ function startSession(req,res,user,status=200) {
     if (isAdmin(user)) req.session.adminVersion = adminVersion;
     req.session.save(err => {
       if (err) return res.status(500).json({error:"Não foi possível salvar a sessão. Tente novamente."});
-      res.status(status).json({user:req.session.user});
+      res.status(status).json({user:req.session.user,...extra});
     });
   });
 }
@@ -198,6 +205,7 @@ app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)
   try { await client.query("BEGIN"); for(const [k,v] of Object.entries(values)) await client.query("INSERT INTO site_settings(setting_key,setting_value) VALUES($1,$2) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",[k,v]); await client.query("COMMIT"); res.json(values); }
   catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
 }));
+welcome.install(app,pool,requireAuth,requireAdmin,asyncRoute);
 app.post("/api/register", asyncRoute(async(req,res)=>{
   const {name,surname="",phone="",password} = req.body;
   const email = normalizeEmail(req.body.email);
@@ -210,9 +218,18 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
     const referral=String(req.body.referral_code||'').trim().toUpperCase();
     const ref=referral?await pool.query("SELECT id FROM users WHERE referral_code=$1 AND role='customer'",[referral]):null;
     if(referral&&!ref.rowCount)return res.status(400).json({error:"Código de indicação inválido."});
-    const result=await pool.query("INSERT INTO users(name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *",
-      [name.trim(),email,hash,code,surname.trim(),phone.trim(),ref?.rows[0]?.id||null,req.ip]);
-    startSession(req,res,result.rows[0],201);
+    const client=await pool.connect();
+    let newUser,bonus;
+    try {
+      await client.query("BEGIN");
+      const result=await client.query("INSERT INTO users(name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *",
+        [name.trim(),email,hash,code,surname.trim(),phone.trim(),ref?.rows[0]?.id||null,req.ip]);
+      newUser=result.rows[0];
+      bonus=await welcome.grant(client,newUser.id);
+      await client.query("COMMIT");
+    } catch(e) { await client.query("ROLLBACK"); throw e; }
+    finally { client.release(); }
+    startSession(req,res,newUser,201,{welcome_bonus_cents:bonus});
   } catch(e) { if(e.code==="23505") return res.status(409).json({error:"Este e-mail já está cadastrado."}); throw e; }
 }));
 app.post("/api/login", asyncRoute(async(req,res)=>{
@@ -223,7 +240,7 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
-app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.3-cupom-fix"}));
+app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.3-welcome-bonus"}));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
 app.post("/api/admin/view",requireAuth,(req,res)=>{
  if(!req.session.user.canAdmin||req.session.adminVersion!==adminVersion)return res.status(403).json({error:"Acesso restrito."});
@@ -244,12 +261,15 @@ app.put("/api/admin/team/:id",requireAuth,requireAdmin,requireOwner,asyncRoute(a
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
 demoWallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+payments.install({app,requireAuth,requireCustomer});
+announcement.install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute});
 store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+arcade.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
