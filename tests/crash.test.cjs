@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),R=require('../public/crash-rules');
+const c=R.defaults();
+assert.equal(R.threshold(c,200),475000);
+assert.equal(R.threshold(c,500),190000);
+assert.equal(R.threshold(c,1001),0);
+assert.equal(R.draw(c,0),1000);
+assert.equal(R.draw(c,999999),100);
+for(const m of [101,150,200,500,1000]){const n=R.threshold(c,m);assert.ok(R.draw(c,n-1)>=m);assert.ok(R.draw(c,n)<m)}
+assert.throws(()=>R.parseConfig({...c,return_bps:10001}));assert.throws(()=>R.parseConfig({...c,min:101,max:100}));
+const start=500000,round=(last,auto=0)=>({id:'id',config:c,stake:10,auto_target:auto,last,started_ms:start,status:'active',multiplier:0,reward:0});
+let r=round(300,200);
+assert.equal(R.view(r,start).last,undefined);
+assert.equal(R.settle(r,start+R.at(200)-1),false);
+assert.ok(R.settle(r,start+R.at(200)+100000));assert.equal(r.status,'cashed');assert.equal(r.reward,20);
+assert.equal(R.settle(r,start+R.at(200)+100001,true),false);
+r=round(150,200);assert.ok(R.settle(r,start+R.at(151)));assert.equal(r.status,'lost');assert.equal(r.reward,0);
+r=round(250);assert.equal(R.settle(r,start+R.at(101)-1,true),false);assert.ok(R.settle(r,start+R.at(180),true));assert.equal(r.multiplier,180);assert.equal(r.reward,18);
+r=round(250);assert.ok(R.settle(r,start+R.at(251),true));assert.equal(r.status,'lost');
+r=round(c.cap);assert.ok(R.settle(r,start+R.at(c.cap)));assert.equal(r.reward,100);
+const server=require('../crash');const routes={};const app=Object.fromEntries(['get','post','put'].map(m=>[m,(p,...h)=>routes[m+p]=h]));const auth=()=>{},admin=()=>{},customer=()=>{};server.install({app,pool:{},requireAuth:auth,requireAdmin:admin,requireCustomer:customer});
+assert.equal(routes['put/api/crash/config'][1],admin);for(const path of ['/api/crash/start','/api/crash/:id/sync','/api/crash/:id/cashout'])assert.equal(routes['post'+path][1],customer);
+console.log('PASS: Crash virtual: exact odds, concealed stop point, automatic/manual settlement, loss, cap and repeat protection, role guards.');

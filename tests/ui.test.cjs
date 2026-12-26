@@ -35,3 +35,9 @@ assert.match(card(0),/data-countdown/);
 assert.match(card(1),/Produto &lt;teste&gt;/);
 assert.match(card(2),/7,00/);
 assert.doesNotMatch(card(2),/data-countdown/);
+
+assert.match(vm.runInContext('ownedCard({...product,credited_days:0,eligible_days:1,image_url:"/api/products/7/image?v=1"})',context),/owned-product-image/);
+assert.match(vm.runInContext('ownedCard({...product,credited_days:0,eligible_days:1})',context),/Resgatar agora/);
+assert.doesNotMatch(vm.runInContext('ownedCard({...product,credited_days:0,eligible_days:1})',context),/data-countdown/);
+assert.match(vm.runInContext('ownedCard({...product,credited_days:1,eligible_days:1})',context),/data-countdown/);
+assert.doesNotMatch(vm.runInContext('ownedCard({...product,credited_days:2,eligible_days:2})',context),/Resgatar agora/);

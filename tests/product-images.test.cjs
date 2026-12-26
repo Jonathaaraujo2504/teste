@@ -1,0 +1,25 @@
+const assert=require("node:assert/strict"),fs=require("fs"),vm=require("vm"),{createRequire}=require("module");
+const moduleMock={exports:{}};vm.runInNewContext(fs.readFileSync(require.resolve("../store"),"utf8"),{module:moduleMock,require:n=>n==="bcryptjs"?{}:createRequire(require.resolve("../store"))(n),console,Buffer});
+const store=moduleMock.exports,src="data:image/png;base64,"+fs.readFileSync("public/announcement-banner.png").toString("base64");
+const base={name:"Produto",price:"100",stock:"2",category_id:"1",duration_days:"30",user_limit:"1",active:true,daily_amount:"0"};
+assert.equal(store.productInput(base).imageChanged,false);
+assert.equal(store.productInput({...base,image:null}).imageChanged,true);
+assert.equal(store.productInput({...base,image:src}).image,src);
+for(const value of ["https://example.com/image.jpg","data:image/svg+xml;base64,AAAA","data:image/png;base64,AAAA", "data:image/png;base64,"+"A".repeat(900000)])assert.throws(()=>store.productInput({...base,image:value}));
+const routes={},app=Object.fromEntries(["get","post","put"].map(m=>[m,(p,...f)=>routes[m+p]=f]));
+let calls=[],saved=null;
+const pool={async query(sql,args){calls.push([sql,args]);if(sql.startsWith("INSERT INTO products"))saved=args[10];if(sql.startsWith("UPDATE products SET")&&args[10])saved=args[11];if(sql.startsWith("SELECT p.image_data"))return {rowCount:saved?1:0,rows:saved?[{image_data:saved}]:[]};return {rowCount:1,rows:[{id:1}]}}};
+const auth=()=>{},admin=()=>{},customer=()=>{};store.install({app,pool,requireAuth:auth,requireAdmin:admin,requireCustomer:customer});
+assert.equal(routes["post/api/products"][1],admin);assert.equal(routes["put/api/products/:id"][1],admin);assert.equal(routes["get/api/products/:id/image"][0],auth);
+const req=(body,role="admin")=>({body,params:{id:1},session:{user:{role}}});
+let status=200,body,type;const res={status(n){status=n;return this},json(v){body=v;return this},set(){return this},type(v){type=v;return this},send(v){body=v;return this}};
+const invoke=(k,r)=>routes[k].at(-1)(r,res,e=>{throw e});
+(async()=>{
+ await invoke("post/api/products",req({...base,image:src}));assert.equal(saved,src);
+ await invoke("put/api/products/:id",req(base));assert.equal(saved,src);assert.match(calls.at(-1)[0],/CASE WHEN \$11 THEN \$12 ELSE image_data END/);
+ await invoke("get/api/products/:id/image",req({},"customer"));assert.equal(type,"image/png");assert.ok(body.equals(fs.readFileSync("public/announcement-banner.png")));assert.match(calls.at(-1)[0],/p.active=TRUE/);
+ await invoke("put/api/products/:id",req({...base,image:null}));assert.equal(saved,null);
+ await invoke("get/api/products/:id/image",req({},"customer"));assert.equal(status,404);
+ await invoke("put/api/products/:id",req({...base,image:"data:image/svg+xml;base64,AAAA"}));assert.equal(status,400);
+ console.log("Imagens de produtos: criação, edição preservando foto, remoção, leitura protegida e formatos verificados.");
+})().catch(err=>{console.error(err);process.exit(1)});

@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs");
 const m={exports:{}};
-vm.runInNewContext(fs.readFileSync(require.resolve("../store"),"utf8"),{module:m,require:n=>n==="bcryptjs"?{}:require(n),console,Buffer});
+vm.runInNewContext(fs.readFileSync(require.resolve("../store"),"utf8"),{module:m,require:n=>n==="bcryptjs"?{}:require("node:module").createRequire(require.resolve("../store"))(n),console,Buffer});
 const store=m.exports,base={name:"Produto",price:"120.50",stock:"4",category_id:"1",duration_days:"30",user_limit:"1",active:true};
 assert.equal(store.productInput(base).price,"120.50");assert.equal(store.productInput({...base,game_points:"3"}).points,3);assert.throws(()=>store.productInput({...base,game_points:-1}));
 assert.equal(store.productInput({...base,price:"1,29"}).price,"1.29");
