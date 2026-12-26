@@ -2,6 +2,7 @@ const demoWallet=require("./demo-wallet");
 const commerce=require("./commerce");
 const promo=require("./promo");
 const loyalty=require("./loyalty");
+const mines=require("./mines");
 require("dotenv").config();
 const express = require("express");
 const session = require("express-session");
@@ -99,6 +100,7 @@ async function init() {
   await commerce.init(pool);
   await promo.init(pool);
   await loyalty.init(pool);
+  await mines.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -221,7 +223,7 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   startSession(req,res,r.rows[0]);
 }));
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
-app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.3"}));
+app.get("/api/version",(req,res)=>res.set("Cache-Control","no-store").json({version:"BRL-3.3-cupom-fix"}));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user||null}));
 app.post("/api/admin/view",requireAuth,(req,res)=>{
  if(!req.session.user.canAdmin||req.session.adminVersion!==adminVersion)return res.status(403).json({error:"Acesso restrito."});
@@ -247,6 +249,7 @@ archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {

@@ -1,3 +1,24 @@
+# TESTE — revisão completa: Roleta, Minas e duas carteiras
+
+**Ambiente de demonstração:** os saldos, depósitos, saques, compras, resgates e jogos são simulados. Não há transações Pix reais nem integração de gateway ativa. Use um PostgreSQL separado de teste; não use esta revisão para operar dinheiro real.
+
+## Como instalar a atualização
+1. Faça backup do PostgreSQL e do repositório atual.
+2. Extraia o ZIP e substitua os arquivos na raiz do repositório, mantendo a pasta `public/` (não crie uma pasta extra envolvendo o projeto). Inclua `mines.js` e `public/mines-ui.js`. Não envie o `.env` nem as credenciais ao GitHub.
+3. Mantenha as variáveis de ambiente do serviço de teste no Railway (`DATABASE_URL`, `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`); Node.js 20 ou superior. A inicialização cria as novas tabelas de forma aditiva.
+4. Localmente, `npm install`, `npm test` e `npm start`. No Railway, aguarde o deploy e abra o site; Ctrl+F5 atualiza os recursos do navegador. A rota `/api/version` mantém a identificação `BRL-3.3-cupom-fix` desta base.
+
+## O que está nesta revisão
+- Cliente > Jogos: Roleta circular animada, utilizando pontos; Minas, tabuleiro com 25 casas e saldo disponível simulado. As probabilidades são visíveis; cada partida mantém suas regras iniciais.
+- Admin > Jogos: configure os prêmios e probabilidades da Roleta e a quantidade de minas, limites e retorno do Minas. Nenhum resultado é escolhido manualmente.
+- Carteiras: saldo disponível simulado para resgates, recompensas e pedidos de saque; saldo de depósito para compras, alimentado por depósitos de teste aprovados ou ajuste administrativo autorizado. Os dois saldos permanecem separados. O admin pode ajustar ambos e os pontos no perfil do cliente.
+- Compra direta sem desconto; resgates de produtos à meia-noite de Brasília conforme a lógica desta versão. Check-in, cupons, suporte e demais menus anteriores preservados.
+
+## Verificação
+`npm test` passou com banco simulado. Roleta, Minas, configuração administrativa e saldos foram conferidos na prévia fictícia. O PostgreSQL real e o deploy no Railway não foram validados nesta revisão. As notas abaixo são histórico das versões anteriores; não substituem esta seção.
+
+---
+
 # TESTE — BRL 3.1
 
 Versão de catálogo em reais. A interface não exibe créditos ou pontos e as operações de concessão e débito de pontos foram retiradas. Os registros existentes não são apagados nem convertidos em reais. O cartão do cliente lê o saldo histórico em centavos diretamente do banco anterior. Não é confirmação de disponibilidade bancária.

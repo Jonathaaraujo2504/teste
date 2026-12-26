@@ -44,7 +44,7 @@ async function balanceOverview(pool){
 // Dedicated historical views for reconciliation. No financial actions are exposed.
 const ADMIN_SECTIONS={
  checkin:{table:"checkin",sql:"SELECT c.id,u.name,u.email,c.claim_date::text AS claim_date,c.cycle_day,c.amount_cents FROM promo_checkin_claims c JOIN users u ON u.id=c.user_id ORDER BY c.id DESC LIMIT 500"},
- coupons:{table:"coupons",sql:"SELECT c.id,c.code,c.mode,c.min_cents,c.max_cents,c.max_uses,c.active,c.created_at FROM promo_coupons c ORDER BY c.id DESC LIMIT 500"},
+ coupons:{table:"coupons",sql:"SELECT c.id,c.code,COALESCE(to_jsonb(c)->>'mode',CASE WHEN c.min_cents=c.max_cents THEN 'fixed' ELSE 'random' END) AS mode,c.min_cents,c.max_cents,c.max_uses,c.active,(to_jsonb(c)->>'created_at')::timestamptz AS created_at FROM promo_coupons c ORDER BY c.id DESC LIMIT 500"},
  withdrawals:{table:"withdrawals",sql:"SELECT w.id,u.name,u.email,w.amount_cents,w.fee_cents,w.net_cents,w.status,w.created_at FROM promo_withdrawals w JOIN users u ON u.id=w.user_id ORDER BY CASE WHEN w.status='pending' THEN 0 ELSE 1 END,w.id DESC LIMIT 500"},
  referrals:{sql:"SELECT u.id,u.name,u.email,u.referral_code,r.name AS referred_by_name,u.created_at FROM users u LEFT JOIN users r ON r.id=u.referred_by WHERE u.role='customer' ORDER BY u.id DESC LIMIT 500"},
  commissions:{table:"commissions",sql:"SELECT c.id,u.name,c.order_id,c.amount,c.status,c.created_at FROM commissions c LEFT JOIN users u ON u.id=c.referrer_id ORDER BY c.id DESC LIMIT 500"}
@@ -54,7 +54,7 @@ async function adminSection(pool,section){
  return readOnly(pool,async(db,t)=>{
   const spec=ADMIN_SECTIONS[section],available=!spec.table||t[spec.table];
   if(!available)return {available:false,rows:[],limit:500};
-  const sql=section==="coupons"&&t.redemptions?spec.sql.replace("c.created_at FROM","c.created_at,(SELECT COUNT(*) FROM promo_coupon_redemptions r WHERE r.coupon_id=c.id) AS uses FROM"):spec.sql;
+  const sql=section==="coupons"&&t.redemptions?spec.sql.replace("AS created_at FROM","AS created_at,(SELECT COUNT(*) FROM promo_coupon_redemptions r WHERE r.coupon_id=c.id) AS uses FROM"):spec.sql;
   const r=await db.query(sql);
   return {available:true,rows:r.rows,limit:500};
  });
