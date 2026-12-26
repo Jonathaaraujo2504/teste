@@ -109,3 +109,48 @@ body.client-mode{background:#071227;background-image:radial-gradient(ellipse at 
 .neon-home-hero.has-hero-art{background-color:#07152e;background-size:auto 130%;background-position:right center;background-repeat:no-repeat;min-height:265px}
 .neon-home-hero.has-hero-art::before{background:linear-gradient(90deg,#08152de8 0%,#091932bc 34%,#0b1c4268 52%,transparent 73%)}
 @media(max-width:700px){.neon-home-hero.has-hero-art{min-height:222px;background-size:auto 115%;background-position:right center}.neon-home-hero.has-hero-art::before{background:linear-gradient(90deg,#07152ef5,#07152ed3 36%,#09193265 65%,transparent)}}
+
+/* Product artwork: full image, no crop, same card layout and existing purchase action. */
+.shop-product-card.has-product-image{overflow:hidden;padding-top:0}
+.product-photo{margin:0 -18px 15px;aspect-ratio:16/9;background:radial-gradient(ellipse at 75% 20%,#e0e9fb,#f0f4fc);display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid #dfe7f6}
+.product-photo img{width:100%;height:100%;object-fit:contain;display:block}
+.shop-product-card.has-product-image .shop-card-main .shop-product-icon{display:none}
+.product-image-editor{display:grid;grid-template-columns: minmax(0,1.05fr) minmax(0,1fr);gap:18px;border:1px solid #dbe5f4;background:#f7faff;border-radius:16px;padding:14px;align-items:center}
+.product-image-preview{min-height:145px;aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden;border-radius:12px;border:1px dashed #bbcae3;background:#eaf1ff}
+.product-image-preview>span{display:grid;place-items:center;gap:8px;color:#5777b4;font-weight:600}
+.product-image-preview>span .ui-ico{width:37px;height:37px}
+.product-image-preview img{width:100%;height:100%;object-fit:contain;display:block}
+.product-image-preview [hidden]{display:none!important}
+.product-image-controls h4{font-size:15px;margin:0 0 5px;color:#19375e}
+.product-image-controls p{margin:0 0 12px;color:#637995;font-size:12px;line-height:1.4}
+.product-upload-label{display:inline-flex!important;align-items:center;gap:6px;border:1px solid #acc3ed;border-radius:10px;padding:10px 13px;background:#eaf1ff;color:#315dba;font-size:13px;font-weight:700;cursor:pointer}
+.product-image-controls:focus-within .product-upload-label{outline:2px solid #7899ef;outline-offset:2px}
+#productImageFile{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.product-image-options{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.product-image-options .btn{font-size:11px;padding:7px 10px}
+#productImageInfo{display:block;color:#607797;font-size:11px}
+@media(max-width:700px){.product-photo{margin-left:-15px;margin-right:-15px}.product-image-editor{grid-template-columns:1fr}}
+
+.owned-product-image{width:clamp(84px,22%,148px);aspect-ratio:4/3;object-fit:contain;display:block;border-radius:12px;background:#eef3fc;flex:none;border:1px solid #dfe7f6}
+.ownedCard header>div{min-width:0}
+.ownedCard .claim-ready{width:100%;border:0;background:linear-gradient(115deg,#087e72,#14a878);color:#fff;text-align:left;cursor:pointer;box-shadow:0 6px 18px #07856a26}
+.ownedCard .claim-ready small{color:#e2fff4}
+.ownedCard .claim-ready:hover{filter:brightness(1.05)}
+.ownedCard .claim-ready:disabled{opacity:.6;cursor:default}
+.crash-cover{background:linear-gradient(145deg,#101d39,#0a3443)!important;color:#ecfeff!important;border:1px solid #225f70!important}
+.crash-cover-art{position:relative;overflow:hidden;background:radial-gradient(ellipse at 75% 30%,#137c7e77,transparent 58%),#0b172b;height:150px;display:grid;place-items:center}
+.crash-cover-grid{position:absolute;inset:0;background:linear-gradient(#3ebfb421 1px,transparent 1px),linear-gradient(90deg,#3ebfb421 1px,transparent 1px);background-size:27px 27px;transform:skewY(-7deg)}
+.crash-cover-icon{font-size:105px;font-weight:900;color:#4df0db;text-shadow:0 0 34px #4df0db88;transform:rotate(-8deg)}
+.crash-cover-art strong{position:absolute;right:15%;bottom:16%;font-size:23px;color:#efffff}
+.crash-cover .game-cover-copy{color:#eafcff}.crash-cover .game-cover-copy span,.crash-cover .game-cover-copy p{color:#a2e3e1}.crash-cover .game-cover-copy b{color:#4df0db}
+.crash-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(230px,1fr);gap:16px;margin-bottom:18px}
+.crash-stage{position:relative;min-height:365px;border-radius:22px;overflow:hidden;background:radial-gradient(ellipse at 60% 70%,#123b4e,#0b172c 65%);border:1px solid #28465c;color:#f0fffc;box-shadow:0 10px 24px #0a23332a;isolation:isolate}
+.crash-stage-top,.crash-axis{position:absolute;left:22px;right:22px;display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#9ebccd;z-index:2}
+.crash-stage-top{top:20px}.crash-axis{bottom:14px}.crash-stage-top i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4df0db;margin-right:5px}
+#crashGraph{position:absolute;width:100%;height:100%;inset:0;z-index:-1}
+.crash-number{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;display:grid;gap:8px;width:90%;pointer-events:none}
+.crash-number small,.crash-number span{color:#a8c6d6;font-size:13px;font-weight:600}.crash-number strong{font-size:clamp(50px,7vw,84px);font-variant-numeric:tabular-nums;letter-spacing:-.07em;color:#eafffa;text-shadow:0 0 30px #4df0db55}.crash-lost .crash-number strong{color:#ff7187;text-shadow:0 0 30px #ff718744}.crash-won .crash-number strong{color:#4df0db}
+.crash-controls{margin:0!important;align-self:start}.crash-controls h2{margin:0 0 8px}.crash-controls p{font-size:13px;line-height:1.55}.crash-controls .field{margin:14px 0}.crash-check{display:flex!important;align-items:center;gap:8px}.crash-check input{width:auto!important}
+.crash-primary{width:100%;border:0;border-radius:12px;background:linear-gradient(115deg,#2264d6,#365bd8);color:white;min-height:47px;font-weight:800;cursor:pointer}.crash-primary.cashout{background:linear-gradient(115deg,#087d70,#13a382)}.crash-primary:disabled{opacity:.55;cursor:default}
+.crash-info{margin-top:16px}.crash-info p{color:#687991;line-height:1.6;font-size:13px}.crash-odds{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px;margin:12px 0 20px}.crash-odds div{background:#edf4fb;border:1px solid #dfe9f3;border-radius:12px;padding:12px;display:grid;gap:4px;text-align:center}.crash-odds span{color:#647790;font-size:12px}.crash-odds b{color:#125d70;font-size:18px}
+@media(max-width:700px){.crash-layout{grid-template-columns:1fr}.crash-stage{min-height:290px}.crash-controls{width:100%}}

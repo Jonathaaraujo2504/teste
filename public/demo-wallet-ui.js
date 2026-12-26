@@ -11,7 +11,7 @@ function openWalletOperation(kind){
  const tab=$(`[data-wallet-operation="${kind}"]`);
  if(tab){tab.click();$("#paymentCenter").scrollIntoView({behavior:"smooth",block:"start"})}
 }
-function rewardHistory(d){return d.rewards.length?table(['Pedido','Produto','Dias','Total'],d.rewards.map(x=>['#'+Number(x.id),esc(x.product_name),Number(x.credited_days),demoMoney(x.daily_cents*x.credited_days)])):blank("Nenhum resgate automático ainda.")}
+function rewardHistory(d){return d.rewards.length?table(['Pedido','Produto','Dias','Total'],d.rewards.map(x=>['#'+Number(x.id),esc(x.product_name),Number(x.credited_days),demoMoney(x.daily_cents*x.credited_days)])):blank("Nenhum resgate ainda.")}
 function showRewardBalance(d){$$("[data-reward-balance]").forEach(el=>{el.textContent=demoMoney(Number(d.balance))});$$("[data-purchase-balance]").forEach(el=>{el.textContent=Number.isFinite(Number(d.purchase_balance))?demoMoney(Number(d.purchase_balance)):"Indisponível"});const history=$("#demoRewardHistory");if(history)history.innerHTML=rewardHistory(d)}
 function watchRewardBalance(token){
  stopRewardClock();const generation=rewardRefreshGeneration;
@@ -52,7 +52,7 @@ async function appendDemoWallet(c,t){
  <div id="paymentOperation"></div>
  <details class="payment-history"><summary><span>${ico("wallet")} Extrato e movimentações</span><span class="payment-history-count">${d.entries.length} solicitações</span></summary>
  <h3>Movimentações da carteira</h3><div id="walletLedger">${d.ledger?.length?table(["Data","Carteira","Motivo","Valor"],d.ledger.map(x=>[dateTime(x.created_at),x.wallet==="purchase"?"Depósito":"Disponível",esc(x.reason),demoMoney(x.delta_cents)])):blank("Nenhuma movimentação.")}</div>
- <h3>Resgates automáticos</h3><div id="demoRewardHistory">${rewardHistory(d)}</div>
+ <h3>Resgates dos produtos</h3><div id="demoRewardHistory">${rewardHistory(d)}</div>
  <h3>Registros anteriores de depósitos e saques</h3><p class="payment-muted">Registros históricos. Não representam transferências Pix confirmadas.</p>${d.entries.length?table(['ID','Tipo','Carteira','Valor','Estado registrado'],d.entries.map(x=>['#'+Number(x.id),x.kind==='deposit'?'Depósito':'Saque',x.deposit_target==='purchase'?'Depósito':'Disponível',demoMoney(x.cents),demoStatus(x.status)])):blank("Nenhuma solicitação.")}</details>`;
  c.append(box);showRewardBalance(d);
  function select(kind){
