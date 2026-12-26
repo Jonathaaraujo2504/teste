@@ -3,10 +3,14 @@ const demoStatus=s=>({pending:'Pendente',approved:'Aprovado',denied:'Negado'}[s]
 // One simulated wallet shared by purchases, resgates, deposits and withdrawals.
 let rewardClock=null,rewardRefreshGeneration=0;
 function stopRewardClock(){clearTimeout(rewardClock);rewardClock=null;rewardRefreshGeneration++}
-function rewardBalanceCard(){return `<div class="wallet-pair"><section class="wallet-card unified-balance"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo disponível</span>${ico("wallet")}</div><strong class="wallet-value" data-reward-balance aria-live="polite">Consultando…</strong><small>Resgates e saques de teste</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="openWalletOperation('withdraw')">Sacar</button></div></section><section class="wallet-card purchase-balance"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo de depósito</span>${ico("wallet")}</div><strong class="wallet-value" data-purchase-balance aria-live="polite">Consultando…</strong><small>Não sacável · exclusivo para compras</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="openWalletOperation('deposit')">Depositar</button></div></section></div>`}
+function rewardBalanceCard(){return `<div class="wallet-pair"><section class="wallet-card unified-balance"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo disponível</span>${ico("wallet")}</div><strong class="wallet-value" data-reward-balance aria-live="polite">Consultando…</strong><small>Saldo interno · Pix ainda indisponível</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="openWalletOperation('withdraw')">Sacar</button></div></section><section class="wallet-card purchase-balance"><div class="wallet-shape"></div><div class="wallet-top"><span>Saldo de depósito</span>${ico("wallet")}</div><strong class="wallet-value" data-purchase-balance aria-live="polite">Consultando…</strong><small>Não sacável · exclusivo para compras</small><div class="wallet-separator"></div><div class="wallet-actions"><button onclick="openWalletOperation('deposit')">Depositar</button></div></section></div>`}
 let walletOperation="deposit";
-function openWalletOperation(kind){walletOperation=kind;if(page!=="wallet"){go("wallet");return}const f=$("#demoWalletForm");if(f){f.elements.kind.value=kind;updateWalletForm(f);f.scrollIntoView({behavior:"smooth",block:"center"})}}
-function updateWalletForm(f){const withdraw=f.elements.kind.value==="withdraw";f.querySelector("#walletPixField").classList.toggle("hidden",!withdraw);f.elements.pix.required=withdraw;f.querySelector("button[type=submit]").textContent=withdraw?"Solicitar saque":"Gerar depósito de teste";const target=f.querySelector("#walletTarget");if(target)target.textContent=withdraw?"Saque do saldo disponível.":"Depósito destinado exclusivamente ao saldo de depósito."}
+function openWalletOperation(kind){
+ walletOperation=kind;
+ if(page!=="wallet"){go("wallet");return}
+ const tab=$(`[data-wallet-operation="${kind}"]`);
+ if(tab){tab.click();$("#paymentCenter").scrollIntoView({behavior:"smooth",block:"start"})}
+}
 function rewardHistory(d){return d.rewards.length?table(['Pedido','Produto','Dias','Total'],d.rewards.map(x=>['#'+Number(x.id),esc(x.product_name),Number(x.credited_days),demoMoney(x.daily_cents*x.credited_days)])):blank("Nenhum resgate automático ainda.")}
 function showRewardBalance(d){$$("[data-reward-balance]").forEach(el=>{el.textContent=demoMoney(Number(d.balance))});$$("[data-purchase-balance]").forEach(el=>{el.textContent=Number.isFinite(Number(d.purchase_balance))?demoMoney(Number(d.purchase_balance)):"Indisponível"});const history=$("#demoRewardHistory");if(history)history.innerHTML=rewardHistory(d)}
 function watchRewardBalance(token){
@@ -23,14 +27,62 @@ function watchRewardBalance(token){
  }
  refresh();
 }
+const paymentUnavailable="Serviço Pix aguardando ativação. Nenhum pagamento ou transferência pode ser realizado neste momento.";
+const paymentIcon=(kind)=>`<span class="payment-symbol" aria-hidden="true">${kind==="deposit"?"↓":"↑"}</span>`;
+const scanPlaceholder=`<div class="scan-placeholder" aria-hidden="true"><div class="scan-corners"></div><span>◇</span></div>`;
+function pixDisplay(d){
+ const valid=d&&typeof d.copy_paste==="string"&&d.copy_paste.length>0&&typeof d.qr_image==="string"&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.qr_image);
+ if(!valid)throw Error("O serviço não retornou um QR Code Pix válido.");
+ const img=$("#pixQrImage");img.src=d.qr_image;img.classList.remove("hidden");
+ $("#pixPlaceholder").classList.add("hidden");$("#pixCode").value=d.copy_paste;$("#copyPix").disabled=false;
+ $("#pixChargeStatus").textContent="Aguardando pagamento";
+ $("#pixChargeStatus").classList.add("waiting");
+ $("#pixDetails").textContent=d.expires_at?"Validade: "+dateTime(d.expires_at):"Use o código no aplicativo do seu banco.";
+}
 async function appendDemoWallet(c,t){
  try{
- const d=await api('/demo-wallet');if(t!==renderGeneration)return;
- const box=document.createElement('section');box.className='panel';
- box.innerHTML=`<h2>Movimentar saldo</h2><form id="demoWalletForm"><div class="field"><label>Operação</label><select name="kind"><option value="deposit">Depositar</option><option value="withdraw">Sacar</option></select><small id="walletTarget"></small></div><div class="field"><label>Valor em reais</label><input name="amount" type="number" min="1" max="99999" step="0.01" required></div><div class="field" id="walletPixField"><label>Chave Pix fictícia</label><input name="pix" maxlength="150" placeholder="teste-cliente"></div><button type="submit" class="primary">Solicitar</button></form><div id="demoPix"></div><details class="wallet-extract"><summary>Extrato</summary><h3>Movimentações</h3><div id="walletLedger">${d.ledger?.length?table(["Data","Carteira","Motivo","Valor"],d.ledger.map(x=>[dateTime(x.created_at),x.wallet==="purchase"?"Depósito":"Disponível",esc(x.reason),demoMoney(x.delta_cents)])):blank("Nenhuma movimentação.")}</div><h3>Resgates automáticos</h3><div id="demoRewardHistory">${rewardHistory(d)}</div><h3>Depósitos e saques</h3>${d.entries.length?table(['ID','Tipo','Carteira','Valor','Estado'],d.entries.map(x=>['#'+Number(x.id),x.kind==='deposit'?'Depósito':'Saque',x.deposit_target==='purchase'?'Depósito':'Disponível',demoMoney(x.cents),demoStatus(x.status)])):blank("Nenhuma solicitação.")}</details>`;
- c.append(box);showRewardBalance(d);const f=box.querySelector('form');f.elements.kind.value=walletOperation;updateWalletForm(f);f.elements.kind.onchange=()=>{walletOperation=f.elements.kind.value;updateWalletForm(f)};
- f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const x=await api('/demo-wallet',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(f)))});if(t!==renderGeneration)return;if(x.kind==='deposit'){const code='TESTE-SEM-VALOR-'+x.id+'-'+x.cents;box.querySelector('#demoPix').innerHTML=`<p>Pix fictício — não pagável. Aguarde aprovação do administrador.</p><input readonly value="${code}"><button class="btn" type="button">Copiar código de teste</button>`;box.querySelector('#demoPix button').onclick=()=>navigator.clipboard.writeText(code).then(()=>toast('Copiado')).catch(()=>toast('Copie manualmente.'))}else go('wallet');toast('Solicitação criada.')}catch(err){toast(err.message)}finally{b.disabled=false}};
+ const [d,readiness]=await Promise.all([api('/demo-wallet'),api('/payments/status').catch(()=>({deposit_enabled:false,withdraw_enabled:false,status:"unconfigured"}))]);if(t!==renderGeneration)return;
+ const box=document.createElement('section');box.id="paymentCenter";box.className="payment-center";
+ box.innerHTML=`
+ <div class="payment-heading"><div><h2>Movimentar saldo</h2><p>Depósitos e retiradas via Pix.</p></div><div class="payment-status"><span></span>${readiness.status==="unconfigured"?"Aguardando ativação":"Serviço Pix"}</div></div>
+ <div class="payment-tabs" role="group" aria-label="Tipo de operação">
+ <button type="button" data-wallet-operation="deposit">${paymentIcon("deposit")}<span><b>Depositar</b><small>Adicionar saldo para compras</small></span></button>
+ <button type="button" data-wallet-operation="withdraw">${paymentIcon("withdraw")}<span><b>Sacar</b><small>Retirar saldo disponível</small></span></button>
+ </div>
+ <div id="paymentOperation"></div>
+ <details class="payment-history"><summary><span>${ico("wallet")} Extrato e movimentações</span><span class="payment-history-count">${d.entries.length} solicitações</span></summary>
+ <h3>Movimentações da carteira</h3><div id="walletLedger">${d.ledger?.length?table(["Data","Carteira","Motivo","Valor"],d.ledger.map(x=>[dateTime(x.created_at),x.wallet==="purchase"?"Depósito":"Disponível",esc(x.reason),demoMoney(x.delta_cents)])):blank("Nenhuma movimentação.")}</div>
+ <h3>Resgates automáticos</h3><div id="demoRewardHistory">${rewardHistory(d)}</div>
+ <h3>Registros anteriores de depósitos e saques</h3><p class="payment-muted">Registros históricos. Não representam transferências Pix confirmadas.</p>${d.entries.length?table(['ID','Tipo','Carteira','Valor','Estado registrado'],d.entries.map(x=>['#'+Number(x.id),x.kind==='deposit'?'Depósito':'Saque',x.deposit_target==='purchase'?'Depósito':'Disponível',demoMoney(x.cents),demoStatus(x.status)])):blank("Nenhuma solicitação.")}</details>`;
+ c.append(box);showRewardBalance(d);
+ function select(kind){
+ walletOperation=kind;
+ box.querySelectorAll("[data-wallet-operation]").forEach(b=>{const active=b.dataset.walletOperation===kind;b.classList.toggle("selected",active);b.setAttribute("aria-pressed",String(active))});
+ const withdraw=kind==="withdraw",enabled=withdraw?readiness.withdraw_enabled===true:readiness.deposit_enabled===true;
+ const max=withdraw?Math.min(99999,Number(d.balance)/100):99999;
+ $("#paymentOperation").innerHTML=`<div class="payment-layout"><section class="payment-panel">
+ <div class="payment-panel-title"><span class="pix-method-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><h3>${withdraw?"Saque via Pix":"Depósito via Pix"}</h3><p>${withdraw?"Informe o valor e a chave de destino.":"Adicione saldo à sua carteira de depósito."}</p></div></div>
+ <form id="paymentForm">
+ <label for="paymentAmount">Valor do ${withdraw?"saque":"depósito"}</label>
+ <div class="payment-amount"><span>R$</span><input id="paymentAmount" name="amount" type="number" inputmode="decimal" min="1" max="${max}" step="0.01" placeholder="0,00" required aria-describedby="paymentAmountHint"></div>
+ <p class="payment-muted" id="paymentAmountHint">${withdraw?"Disponível no saldo: "+demoMoney(Number(d.balance)):"Valor mínimo: R$ 1,00"}</p>
+ ${!withdraw?`<div class="payment-quick">${[10,50,100,200].map(n=>`<button type="button" data-amount="${n}">R$ ${n}</button>`).join("")}</div>`:`<label for="pixKeyType">Tipo de chave Pix</label><select id="pixKeyType" name="pix_type" ${enabled?"":"disabled"}><option value="cpf">CPF</option><option value="cnpj">CNPJ</option><option value="email">E-mail</option><option value="phone">Telefone</option><option value="random">Chave aleatória</option></select><label for="pixDestination">Chave Pix</label><input id="pixDestination" name="pix" maxlength="150" placeholder="${enabled?"Informe sua chave":"Disponível após ativação"}" autocomplete="off" ${enabled?"required":"disabled"}>`}
+ <div class="payment-total"><span>${withdraw?"Valor solicitado":"Valor do Pix"}</span><strong id="paymentTotal">R$ 0,00</strong></div>
+ <button type="submit" class="payment-submit" ${enabled?"":"disabled"}>${withdraw?"Solicitar saque":"Gerar QR Code Pix"} <span aria-hidden="true">→</span></button>
+ <div class="payment-notice" role="status"><span>ⓘ</span><p>${enabled?"Confira os dados antes de continuar.":paymentUnavailable}</p></div>
+ </form></section>
+ ${withdraw?`<section class="payment-panel payment-result"><h3>Como funciona o saque</h3><p class="payment-muted">Acompanhe cada etapa da solicitação.</p><ol class="payment-steps"><li><span>1</span><div><b>Informe os dados</b><p>Valor e chave Pix da conta de destino.</p></div></li><li><span>2</span><div><b>Análise administrativa</b><p>A solicitação deverá ser analisada antes do envio.</p></div></li><li><span>3</span><div><b>Confirmação da transferência</b><p>O estado será atualizado após confirmação do provedor.</p></div></li></ol><div class="payment-destination"><span>Origem</span><b>Saldo disponível</b><small>O saldo de depósito é exclusivo para compras.</small></div><div class="payment-result-status" id="withdrawStatus">Nenhum saque solicitado</div></section>`:`<section class="payment-panel payment-result"><div class="payment-result-heading"><h3>Pagamento Pix</h3><span id="pixChargeStatus" class="payment-result-status">Aguardando geração</span></div><p class="payment-muted">Escaneie o QR Code pelo aplicativo do seu banco.</p><div class="payment-qr"><div id="pixPlaceholder">${scanPlaceholder}<b>QR Code Pix</b><small>O código aparecerá aqui</small></div><img id="pixQrImage" class="hidden" alt="QR Code Pix para pagamento"></div><label for="pixCode">Pix copia e cola</label><div class="payment-copy"><input id="pixCode" readonly placeholder="O código aparecerá após a geração"><button id="copyPix" type="button" disabled>Copiar</button></div><p class="payment-muted" id="pixDetails">O código será fornecido pelo serviço de pagamentos após a ativação.</p><div class="payment-destination"><span>Destino do crédito</span><b>Saldo de depósito</b><small>Crédito após confirmação do pagamento.</small></div></section>`}
+ </div>`;
+ const form=$("#paymentForm"),amount=form.elements.amount;
+ function update(){const valid=amount.value!==""&&amount.validity.valid;$("#paymentTotal").textContent=demoMoney(valid?Math.round(Number(amount.value)*100):0);form.querySelector('[type=submit]').disabled=!enabled||!valid;form.querySelectorAll("[data-amount]").forEach(b=>b.classList.toggle("selected",Number(b.dataset.amount)===Number(amount.value)))}
+ amount.oninput=update;form.querySelectorAll("[data-amount]").forEach(b=>b.onclick=()=>{amount.value=b.dataset.amount;update()});update();
+ if(!withdraw)$("#copyPix").onclick=async()=>{const code=$("#pixCode").value;if(!code)return;try{await navigator.clipboard.writeText(code);toast("Código Pix copiado.")}catch{ $("#pixCode").select();toast("Selecione e copie o código.")}};
+ form.onsubmit=async e=>{e.preventDefault();if(!enabled||!form.reportValidity())return;const btn=form.querySelector("[type=submit]");btn.disabled=true;const values=Object.fromEntries(new FormData(form));try{const result=await api(withdraw?"/payments/withdrawals":"/payments/deposits",{method:"POST",body:JSON.stringify(values)});if(t!==renderGeneration||!form.isConnected)return;if(withdraw){$("#withdrawStatus").textContent="Solicitação recebida — aguardando análise";toast("Solicitação registrada.")}else pixDisplay(result)}catch(err){toast(err.message)}finally{if(form.isConnected)update()}};
+ }
+ box.querySelectorAll("[data-wallet-operation]").forEach(b=>b.onclick=()=>select(b.dataset.walletOperation));select(walletOperation);
  }catch(e){if(t===renderGeneration)c.append(Object.assign(document.createElement('p'),{textContent:e.message}))}
 }
-async function renderDemoAdmin(c,t,p){try{const rows=await api('/admin/demo-wallet');if(t!==renderGeneration)return;const kind=p==='demoDeposits'?'deposit':'withdraw';c.innerHTML=head(kind==='deposit'?'Depósitos de teste':'Saques pendentes',kind==='deposit'?'Depósitos novos entram no saldo de depósito.':'Saques do saldo disponível — simulação sem transferência real.')+`<div class="panel">${table(['ID','Cliente','Valor','Pix','Estado','Ações'],rows.filter(x=>x.kind===kind).map(x=>['#'+Number(x.id),esc(x.name)+' (#'+Number(x.user_id)+')',demoMoney(x.cents),esc(x.pix||'—'),demoStatus(x.status),x.status==='pending'?`<button class="btn" onclick="reviewDemo(${Number(x.id)},'approved')">Aprovar</button> <button class="btn" onclick="reviewDemo(${Number(x.id)},'denied')">Negar</button>`:'—']))}</div>`}catch(e){if(t===renderGeneration)c.textContent=e.message}}
-async function reviewDemo(id,status){if(!confirm('Confirmar decisão de teste?'))return;try{await api('/admin/demo-wallet/'+id,{method:'POST',body:JSON.stringify({status})});go(page)}catch(e){toast(e.message)}}
+async function renderDemoAdmin(c,t,p){try{
+ const rows=await api('/admin/demo-wallet');if(t!==renderGeneration)return;const kind=p==='demoDeposits'?'deposit':'withdraw';
+ c.innerHTML=head(kind==='deposit'?'Depósitos':'Saques',kind==='deposit'?'Recebimentos via Pix.':'Solicitações de retirada via Pix.')+`<div class="payment-panel admin-payment-ready"><div><h3>Integração de pagamentos pendente</h3><p>Quando o gateway estiver conectado, os ${kind==='deposit'?'pagamentos confirmados':'saques para análise'} aparecerão aqui. Nenhuma transferência está ativa.</p></div><span class="payment-status"><span></span>Aguardando ativação</span></div><div class="panel"><h3>Registros anteriores · somente consulta</h3><p class="payment-muted">Não representam pagamentos reais confirmados.</p>${table(['ID','Cliente','Valor','Estado registrado'],rows.filter(x=>x.kind===kind).map(x=>['#'+Number(x.id),esc(x.name)+' (#'+Number(x.user_id)+')',demoMoney(x.cents),demoStatus(x.status)]))}</div>`
+ }catch(e){if(t===renderGeneration)c.textContent=e.message}}

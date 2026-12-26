@@ -1,0 +1,111 @@
+/* TESTE — Neo commerce. The existing interaction and account structure stays unchanged. */
+:root{--neo-ink:#14213d;--neo-muted:#62728e;--neo-navy:#09142d;--neo-blue:#235ef1;--neo-cyan:#30dafa;--neo-purple:#7850e7;--neo-paper:#eef3fb}
+body.client-mode{background:#071227;background-image:radial-gradient(ellipse at 12% 9%,#1d3d8a64,transparent 36%),radial-gradient(ellipse at 94% 80%,#34307065,transparent 44%);background-attachment:fixed;color:var(--neo-ink)}
+.customer-app{--ink:#172a4a;--soft:#65748c;--accent:#235ef1;--paper:#eef3fb}
+.customer-app .main{width:min(100%,1000px);background:linear-gradient(180deg,#e9f1ff 0,#f5f7fc 50%,#eef3fb 100%);box-shadow:0 12px 85px #0005}
+.customer-app .client-header{background:linear-gradient(105deg,#07152d,#111d3a 75%,#1a2450);border-bottom:1px solid #3a5981;color:#f5f8ff;padding:16px 34px;box-shadow:0 6px 23px #07152b35}
+.client-brand strong{letter-spacing:.13em;font-weight:800;font-size:19px;color:#f4f8ff}
+.client-brand-icon,.brand-mark{background:linear-gradient(145deg,#2c92ff,#3735e7)!important;border:1px solid #93d6ff80;box-shadow:0 0 16px #2b85f85c!important;border-radius:12px}
+.customer-app .version-label{color:#97b4e8;font-size:10px}
+.customer-app .client-support-button,.customer-app .client-avatar-button{border:1px solid #6987bb60;background:#ffffff0b;color:#e3efff;box-shadow:inset 0 0 15px #8aa8ff0a}
+.customer-app .client-avatar-button{background:linear-gradient(145deg,#234884,#31346d);border-color:#718ac273}
+.customer-app .client-header .admin-switch{background:#162e54;border:1px solid #3c72a0;color:#d4f7ff;border-radius:10px}
+.customer-app .content{padding:24px 34px 20px;max-width:1000px}
+.neon-home-hero{position:relative;display:flex;align-items:center;min-height:250px;overflow:hidden;border-radius:24px;isolation:isolate;color:#fff;background:radial-gradient(ellipse at 90% 50%,#234da6,#101e43 53%,#0a142d 83%);box-shadow:0 12px 32px #102e6740;border:1px solid #ffffff5c;margin:0 0 21px}
+.neon-home-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#08152de8, #0b1c42a8 42%,transparent 77%);pointer-events:none}
+.neon-hero-copy{position:relative;z-index:2;padding:27px 32px;max-width:63%}
+.neon-greeting{font-size:13px;font-weight:700;color:#c1ddff;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.neon-greeting-dot{width:7px;height:7px;border-radius:99px;background:#67e7ff;box-shadow:0 0 10px #43ddff;flex-shrink:0}
+.neon-hero-copy h1{font-size:clamp(34px,5vw,57px);font-weight:800;color:#fff;line-height:1.04;letter-spacing:-.055em;margin:11px 0}
+.neon-hero-copy h1 span{color:#4bdfff;text-shadow:0 0 14px #4bdfff88}
+.neon-hero-copy p{color:#c6d6ee;font-size:13px;line-height:1.6;max-width:310px;margin:0 0 22px}
+.neon-hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.neon-hero-primary{display:flex;align-items:center;gap:18px;border:1px solid #75b7fc99;background:linear-gradient(120deg,#297cf5,#5149ef);color:#fff;border-radius:10px;font-size:13px;font-weight:800;padding:12px 16px;box-shadow:0 5px 16px #2469f36b;transition:filter .2s,transform .2s}
+.neon-hero-primary:hover{filter:brightness(1.13);transform:translateY(-2px)}
+.neon-hero-secondary{color:#d9e8ff;background:transparent;border:0;font:inherit;font-size:12px;font-weight:700;padding:8px 0}
+.neon-hero-art{position:absolute;right:4%;width:36%;height:100%;top:0;display:grid;place-items:center;z-index:-2}
+.neon-orbit{position:absolute;width:235px;height:235px;border-radius:50%;border:1px solid #6bddff88;box-shadow:0 0 0 15px #7bbdff11,0 0 0 35px #7bbdff0b,0 0 40px #2389ff50;transform:rotateX(35deg)}
+.neon-glass-tile{width:125px;height:125px;display:grid;place-items:center;border-radius:30px;background:linear-gradient(140deg,#87d9ff83,#1356b142);border:1px solid #b9e8ffaa;transform:rotate(-12deg);box-shadow:0 18px 30px #030e26a0,inset 0 0 30px #9dcaff3d}
+.neon-glass-tile .ui-ico{width:69px;height:69px;color:#e0faff;filter:drop-shadow(0 0 11px #43b9ff)}
+.neon-home-hero.has-hero-art{background-image:url("/neon-hero.webp");background-position:center 53%;background-size:cover}
+.neon-home-hero.has-hero-art .neon-hero-art{display:none}
+.neon-section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 11px}
+.neon-section-heading h2{color:#182d4e;font-size:19px;line-height:1.2;font-weight:800;letter-spacing:-.035em;margin:0}
+.neon-section-heading .client-link{font-size:12px;color:#315ec2}
+.customer-app .wallet-pair{gap:14px;margin-bottom:14px}
+.customer-app .wallet-pair .wallet-card{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;padding:22px;border:1px solid #a8c8ff6b;min-height:205px;box-shadow:0 9px 22px #1b3d7835}
+.customer-app .wallet-pair .unified-balance{background:radial-gradient(ellipse at 88% 8%,#39bcf396,transparent 54%),linear-gradient(122deg,#122b7c,#1556d1 72%,#408ef2)}
+.customer-app .wallet-pair .purchase-balance{background:radial-gradient(ellipse at 92% 10%,#55c8d89e,transparent 50%),linear-gradient(125deg,#0d4e61,#157f8d 70%,#2dafa9)}
+.customer-app .wallet-pair .wallet-shape{width:290px;height:290px;right:-110px;top:-112px;opacity:.72}
+.customer-app .wallet-pair .wallet-top span{font-size:13px;color:#f5fbff;font-weight:700}
+.customer-app .wallet-pair .wallet-top .ui-ico{width:24px;height:24px;color:#dcf6ff;filter:drop-shadow(0 0 6px #adf3ff77)}
+.customer-app .wallet-pair .wallet-value{font-size:clamp(24px,4vw,39px);line-height:1.12;text-shadow:0 3px 14px #10264560;margin:11px 0 4px;letter-spacing:-.04em}
+.customer-app .wallet-pair .wallet-card small{color:#d9f1ff;font-size:11px;line-height:1.4}
+.customer-app .wallet-pair .wallet-separator{margin:16px 0 13px;background:#f1faff30}
+.customer-app .wallet-pair .wallet-actions button{background:#ffffff1a;border:1px solid #cce9ff7d;color:white;border-radius:10px;box-shadow:inset 0 0 12px #fff0;font-size:12px;transition:background .2s,transform .2s}
+.customer-app .wallet-pair .wallet-actions button:hover{background:#ffffff32;transform:translateY(-1px)}
+.customer-app .neon-metrics{gap:12px;margin:0 0 24px}
+.customer-app .neon-metrics .client-metric{border:1px solid #abc0e376;border-radius:16px;padding:16px 18px;position:relative;overflow:hidden;isolation:isolate;min-height:98px}
+.customer-app .neon-metrics .ice{background:linear-gradient(122deg,#201e63,#6649cc 80%,#8d70ed);box-shadow:0 7px 17px #5942bd2f}
+.customer-app .neon-metrics .mint{background:linear-gradient(122deg,#805221,#c17b2d 70%,#eeaa4f);box-shadow:0 7px 17px #b2772e35}
+.neon-metrics .client-metric::after{content:"";position:absolute;width:130px;height:130px;right:-34px;top:-35px;border:1px solid #ffffff40;box-shadow:0 0 0 13px #ffffff18,0 0 0 27px #ffffff0f;border-radius:50%;z-index:-1}
+.customer-app .neon-metrics .client-metric-top,.customer-app .neon-metrics .client-metric-icon,.customer-app .neon-metrics .client-metric strong{color:#fff}
+.customer-app .neon-metrics .client-metric-top{font-size:13px}
+.customer-app .neon-metrics .client-metric strong{font-size:29px;font-weight:800;margin-top:8px}
+.neon-quick{margin-bottom:23px}
+.neon-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.neon-feature{height:157px;position:relative;border:1px solid #ffffff60;overflow:hidden;isolation:isolate;border-radius:18px;text-align:left;color:#fff;padding:19px;box-shadow:0 8px 24px #172c4e20;display:flex;align-items:flex-end;transition:transform .2s,box-shadow .2s}
+.neon-feature:hover{transform:translateY(-3px);box-shadow:0 10px 24px #192c4e45}
+.neon-feature-shop{background:radial-gradient(ellipse at 87% 20%,#2ba5c1,transparent 54%),linear-gradient(120deg,#071e43,#124a79)}
+.neon-feature-games{background:radial-gradient(ellipse at 86% 20%,#a05beb,transparent 58%),linear-gradient(120deg,#200c43,#53308e)}
+.neon-feature-copy{position:relative;z-index:2;max-width:72%;display:grid;gap:4px}
+.neon-feature-copy strong{font-size:23px;line-height:1.1;letter-spacing:-.04em;color:#fff}
+.neon-feature-copy small{color:#e1e9fa;font-size:11px;font-weight:500;line-height:1.4}
+.neon-feature-arrow{position:absolute;right:-29px;top:2px;color:#b8e3ff;font-size:18px}
+.neon-feature-art{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:-1;overflow:hidden;padding-left:52%;padding-bottom:18px}
+.neon-feature-ring{position:absolute;right:-12px;top:-25px;border:1px solid #ffffff70;width:180px;height:180px;border-radius:50%;box-shadow:0 0 0 13px #ffffff10,0 0 0 33px #ffffff09}
+.neon-feature-symbol{display:grid;place-items:center;width:89px;height:89px;border-radius:24px;border:1px solid #b5f2ff99;background:linear-gradient(145deg,#b3f3ff48,#2b8dc024);box-shadow:0 12px 22px #020d2680,inset 0 0 18px #69e2ff4d;transform:rotate(-12deg);color:#d6fbff}
+.neon-feature-symbol .ui-ico{width:48px;height:48px;filter:drop-shadow(0 0 7px #8fe6f5)}
+.neon-game-cubes{position:relative;width:120px;height:100px;transform:rotate(-9deg)}
+.neon-game-cubes span{position:absolute;display:grid;place-items:center;font-size:30px;width:62px;height:62px;border-radius:15px;box-shadow:0 8px 15px #130a377a,inset 0 0 13px #ffffff45;border:1px solid #ffdbff9c;background:linear-gradient(145deg,#be98f6,#6f39c8);color:#fff}
+.neon-game-cubes span:nth-child(1){left:12px;top:3px;transform:rotate(-13deg);background:linear-gradient(145deg,#fbd7a2,#b57935);color:#fff9e2}
+.neon-game-cubes span:nth-child(2){right:2px;top:20px;transform:rotate(15deg)}
+.neon-game-cubes span:nth-child(3){left:29px;bottom:0;background:linear-gradient(145deg,#8ff3fd,#287da8);font-size:27px;transform:rotate(-14deg)}
+.neon-shortcut-title{margin:20px 0 10px}
+.customer-app .neon-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0}
+.customer-app .neon-shortcuts button{padding:12px 5px;border:1px solid #d5e0f1;min-height:89px;border-radius:15px;background:#fff;box-shadow:0 4px 12px #1e42700a;color:#344b6a;font-size:11px}
+.customer-app .neon-shortcuts button>span{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;box-shadow:0 3px 12px #2b386a22}
+.customer-app .neon-shortcuts .neon-purple>span{background:linear-gradient(140deg,#a17cf2,#6a44d9)}
+.customer-app .neon-shortcuts .neon-green>span{background:linear-gradient(140deg,#48c2a8,#168c86)}
+.customer-app .neon-shortcuts .neon-amber>span{background:linear-gradient(140deg,#eeb368,#c17a27)}
+.customer-app .neon-shortcuts .neon-blue>span{background:linear-gradient(140deg,#599dff,#3065d7)}
+.customer-app .neon-shortcuts button>span .ui-ico{width:20px;height:20px}
+.customer-app .neon-shortcuts button:hover{background:#edf4ff;border-color:#acc4ec}
+.customer-app .client-dock{width:min(calc(100% - 32px),760px);border:1px solid #4566a36e;background:linear-gradient(100deg,#101d39f5,#122342f5);backdrop-filter:blur(16px);border-radius:23px;padding:6px;box-shadow:0 11px 37px #090f3b99}
+.customer-app .client-dock button{color:#b4c6e7;min-height:53px;border-radius:16px;font-weight:700;font-size:11px}
+.customer-app .client-dock button.active{background:linear-gradient(140deg,#285fe8,#4b54e4);box-shadow:0 4px 16px #276aff75,inset 0 1px 0 #ffffff44;color:white}
+.customer-app .client-dock button .ui-ico{width:22px;height:22px}
+.customer-app .catalog-hero{background:radial-gradient(ellipse at 90% 12%,#4764db,transparent 60%),linear-gradient(110deg,#0c204b,#263d93);border:1px solid #587bcc55}
+.customer-app .shop-product-card,.customer-app .shop-order-card,.customer-app .ownedCard,.customer-app .panel,.customer-app .account-group,.customer-app .profile-identity{border-color:#dbe4f3;box-shadow:0 7px 22px #243a6810}
+.customer-app .shop-product-icon,.customer-app .account-row-icon{background:linear-gradient(145deg,#e1e8ff,#eff6ff);color:#395ed7}
+.customer-app .profile-big-avatar{background:linear-gradient(145deg,#3879ef,#7050d7);color:white;box-shadow:0 8px 22px #3856d33d}
+.customer-app .primary{background:linear-gradient(130deg,#245ee1,#5658e6);border-color:transparent}
+.customer-app .payment-tabs button.selected{background:#f1f4ff;border-color:#6a7fee}
+.customer-app .payment-tabs button.selected .payment-symbol,.customer-app .payment-submit:not(:disabled){background:linear-gradient(130deg,#245ee1,#5658e6)}
+/* Matching admin and login accents; keep contrast on operational tables. */
+.app:not(.customer-app) .sidebar{background:radial-gradient(ellipse at 0% 6%,#1a3477,transparent 43%),linear-gradient(165deg,#0b172e,#151d41);border-right:1px solid #28436a}
+.app:not(.customer-app) .nav-item.active{background:linear-gradient(90deg,#294b99,#243670)!important;box-shadow:inset 3px 0 #5cbdff;border-radius:10px}
+.app:not(.customer-app) .topbar{background:#f9fbffc9;box-shadow:0 2px 12px #1939570e}
+.app:not(.customer-app) .main{background:linear-gradient(145deg,#edf2ff,#f7f8fc 55%,#e9effb)}
+.app:not(.customer-app) .stat{border:1px solid #d7e3f7;border-radius:17px;box-shadow:0 5px 16px #2b4c7909}
+.app:not(.customer-app) .stat-icon{background:linear-gradient(130deg,#dce8ff,#e6defe);color:#3656bc}
+.app:not(.customer-app) .primary,.notice-continue{background:linear-gradient(130deg,#2466dc,#574de2);border-color:transparent;box-shadow:0 4px 12px #365acb24}
+.auth-wrap{background:radial-gradient(ellipse at 12% 18%,#203e8f,transparent 46%),radial-gradient(ellipse at 85% 85%,#292651,transparent 42%),#081329}
+.notice-dialog{box-shadow:0 22px 80px #040d2a99}
+@media(min-width:1001px){.customer-app .content{width:100%}}
+@media(max-width:700px){.customer-app .client-header{padding:12px 17px}.customer-app .content{padding:16px 15px 20px}.neon-home-hero{border-radius:19px;min-height:215px;margin-bottom:18px}.neon-hero-copy{padding:21px 17px;max-width:68%}.neon-hero-copy p{font-size:12px;margin-bottom:17px}.neon-hero-actions{gap:10px}.neon-hero-primary{padding:10px 12px;gap:10px;font-size:12px}.neon-hero-secondary{font-size:11px}.neon-section-heading h2{font-size:17px}.neon-section-heading .client-link{font-size:11px}.customer-app .wallet-pair{gap:9px}.customer-app .wallet-pair .wallet-card{border-radius:15px;padding:14px;min-height:176px}.customer-app .wallet-pair .wallet-top span{font-size:11px}.customer-app .wallet-pair .wallet-top .ui-ico{width:18px;height:18px}.customer-app .wallet-pair .wallet-card small{font-size:10px}.customer-app .wallet-pair .wallet-value{font-size:clamp(21px,5vw,31px);margin-top:9px}.customer-app .wallet-pair .wallet-separator{margin:12px 0}.customer-app .wallet-pair .wallet-actions button{font-size:11px;padding:10px 5px}.customer-app .neon-metrics .client-metric{min-height:88px;padding:12px}.customer-app .neon-metrics .client-metric-top{font-size:11px}.customer-app .neon-metrics .client-metric strong{font-size:24px}.neon-feature-grid{gap:9px}.neon-feature{height:137px;padding:12px}.neon-feature-copy strong{font-size:19px}.neon-feature-copy small{font-size:10px}.neon-feature-arrow{display:none}.neon-feature-art{padding-left:45%;padding-bottom:31px;opacity:.9}.neon-feature-symbol,.neon-game-cubes{transform:scale(.8) rotate(-12deg)}.customer-app .neon-shortcuts button{font-size:10px;padding:10px 3px;min-height:78px}.customer-app .neon-shortcuts button>span{width:34px;height:34px}.customer-app .client-dock{width:calc(100% - 20px);border-radius:20px;bottom:max(9px,env(safe-area-inset-bottom))}.customer-app .client-dock button{min-height:50px;font-size:10px}.customer-app .client-dock button span{font-size:10px}.neon-hero-art{right:1%;width:35%}.neon-orbit{width:155px;height:155px}.neon-glass-tile{width:91px;height:91px;border-radius:22px}.neon-glass-tile .ui-ico{width:46px;height:46px}}
+@media(max-width:360px){.customer-app .wallet-pair .wallet-card{padding:11px}.customer-app .wallet-pair .wallet-value{font-size:20px}.neon-hero-copy{max-width:72%}.neon-hero-copy h1{font-size:31px}.neon-hero-art{opacity:.7}.customer-app .neon-shortcuts{gap:5px}}
+@media(prefers-reduced-motion:reduce){.neon-feature,.neon-hero-primary,.customer-app .wallet-actions button{transition:none}}
+.neon-home-hero.has-hero-art{background-color:#07152e;background-size:auto 130%;background-position:right center;background-repeat:no-repeat;min-height:265px}
+.neon-home-hero.has-hero-art::before{background:linear-gradient(90deg,#08152de8 0%,#091932bc 34%,#0b1c4268 52%,transparent 73%)}
+@media(max-width:700px){.neon-home-hero.has-hero-art{min-height:222px;background-size:auto 115%;background-position:right center}.neon-home-hero.has-hero-art::before{background:linear-gradient(90deg,#07152ef5,#07152ed3 36%,#09193265 65%,transparent)}}
