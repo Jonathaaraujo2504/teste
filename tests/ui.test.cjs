@@ -41,3 +41,10 @@ assert.match(vm.runInContext('ownedCard({...product,credited_days:0,eligible_day
 assert.doesNotMatch(vm.runInContext('ownedCard({...product,credited_days:0,eligible_days:1})',context),/data-countdown/);
 assert.match(vm.runInContext('ownedCard({...product,credited_days:1,eligible_days:1})',context),/data-countdown/);
 assert.doesNotMatch(vm.runInContext('ownedCard({...product,credited_days:2,eligible_days:2})',context),/Resgatar agora/);
+context.rewardBalanceCard=()=>'<div data-reward-balance data-purchase-balance></div>';
+context.menuRow=(g,l,d,target)=>'<button onclick="'+target+'">'+l+'</button>';
+context.profileDemo={id:7,name:'Cliente <teste>',surname:'Silva',email:'teste@example.test',created_at:'2026-12-25T00:00:00Z'};
+const profile=vm.runInContext('neonProfile(profileDemo)',context);
+for(const label of ['Meu perfil','ID #7','Minha carteira','Meus pedidos','Resgatar cupom','Check-in','Roleta, Minas e Crash','Dados pessoais','Histórico anterior','Segurança','Chat de suporte','Sair da conta'])assert.ok(profile.includes(label),label);
+assert.match(profile,/Cliente &lt;teste&gt; Silva/);assert.match(profile,/data-reward-balance/);assert.match(profile,/data-purchase-balance/);
+console.log('PASS: redesigned profile preserves account routes, two balances, escaped identity and all actions.');
