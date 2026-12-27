@@ -1,0 +1,18 @@
+const assert=require("node:assert/strict"),fs=require("fs"),vm=require("vm"),wa=require("../whatsapp");
+assert.equal(wa.validateLink("https://wa.me/5511999999999","support"),"https://wa.me/5511999999999");
+assert.equal(wa.validateLink("https://api.whatsapp.com/send?phone=5511999999999","support"),"https://api.whatsapp.com/send?phone=5511999999999");
+assert.equal(wa.validateLink("https://chat.whatsapp.com/abcdefghijklm","group"),"https://chat.whatsapp.com/abcdefghijklm");
+assert.equal(wa.validateLink("","group"),"");
+for(const v of ["javascript:alert(1)","https://wa.me.evil.tld/5511999999999","http://wa.me/5511999999999","https://wa.me/5511999999999?redirect=https://evil.test","https://wa.me:8443/5511999999999","https://notwa.me@wa.me/5511999999999"])assert.throws(()=>wa.validateLink(v,"support"));
+assert.throws(()=>wa.validateLink("https://wa.me/5511999999999","group"));
+const ctx=vm.createContext({URL,localStorage:{getItem:()=>null},document:{addEventListener(){}}});
+vm.runInContext(fs.readFileSync("public/client-extras.js","utf8"),ctx);
+assert.equal(vm.runInContext('translateClientText("Resgatar cupom")',ctx),"Redeem coupon");
+assert.equal(vm.runInContext('translateClientText("Nível 3 (2)")',ctx),"Level 3 (2)");
+assert.equal(vm.runInContext('translateClientText("A-01")',ctx),"A-01");
+assert.equal(vm.runInContext('safeWhatsAppLink("https://wa.me.evil.test/5511999999999","support")',ctx),null);
+const routes={},app={get:(p,...h)=>routes[p]=h,put:(p,...h)=>routes["PUT "+p]=h};
+const a=()=>{},b=()=>{};wa.install({app,pool:{},requireAuth:a,requireAdmin:b});assert.equal(routes["PUT /api/admin/whatsapp"][1],b);
+const promo=fs.readFileSync("public/promo-ui.js","utf8"),html=fs.readFileSync("public/index.html","utf8");
+assert.match(promo,/\/promo\/redeem/);assert.match(promo,/gift-redeemed/);assert.match(promo,/data-reward-balance/);assert.match(html,/id="languageSwitch"/);assert.match(html,/id="whatsappFloat"/);
+console.log("PASS: WhatsApp domain validation and admin guard, English translations, coupon redemption and new controls");

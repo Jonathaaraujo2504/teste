@@ -48,3 +48,10 @@ const profile=vm.runInContext('neonProfile(profileDemo)',context);
 for(const label of ['Meu perfil','ID #7','Minha carteira','Meus pedidos','Resgatar cupom','Check-in','Roleta, Minas e Crash','Dados pessoais','Histórico anterior','Segurança','Chat de suporte','Sair da conta'])assert.ok(profile.includes(label),label);
 assert.match(profile,/Cliente &lt;teste&gt; Silva/);assert.match(profile,/data-reward-balance/);assert.match(profile,/data-purchase-balance/);
 console.log('PASS: redesigned profile preserves account routes, two balances, escaped identity and all actions.');
+const accountMarkup=profile.split('class="profile-account-list"')[1].split('</div></section>')[0];
+for(const [target,color] of [['personal','blue'],['wallet','teal'],['archive','violet'],['settings','gold']]){
+ assert.ok(accountMarkup.includes("go('"+target+"')"),target);
+ assert.ok(accountMarkup.includes('profile-action profile-'+color),color);
+}
+assert.doesNotMatch(accountMarkup,/account-row/);
+console.log("PASS: profile account management uses matching colored tiles and preserves routes.");
