@@ -27,6 +27,7 @@ function catalogProductCard(p){
   </div>
   <div class="catalog-card-body">
    <h3>${esc(p.name)}</h3>
+   ${Number(p.vip_early_level)>0&&Date.parse(p.vip_public_at)>Date.now()?`<div class="vip-product-tag">VIP ${Number(p.vip_early_level)} · ${typeof vipText==="function"?vipText("Acesso antecipado","Early access"):"Acesso antecipado"}</div>`:""}
    ${p.description?`<p class="catalog-description">${esc(p.description)}</p>`:""}
    <div class="catalog-price"><small>Preço</small><strong>${price}</strong></div>
    <div class="catalog-details"><div>${ico("calendar")}<span><small>Validade</small><strong>${esc(p.duration_days)} dias</strong></span></div><div>${ico("orders")}<span><small>Estoque</small><strong>${esc(p.stock)}</strong></span></div></div>
@@ -52,6 +53,11 @@ function renderCatalog(){
 function selectShopTab(t){shopTab=t;renderCatalog()}
 function selectCategory(t){shopFilter=t;renderCatalog()}
 function accountFields(p,admin=false){return `<div class="form-grid"><div class="field"><label>Nome</label><input name="name" maxlength="80" required value="${esc(p.name)}"></div><div class="field"><label>Sobrenome</label><input name="surname" maxlength="100" value="${esc(p.surname||"")}"></div><div class="field"><label>Telefone</label><input name="phone" type="tel" maxlength="40" value="${esc(p.phone||"")}"></div><div class="field"><label>E-mail</label><input name="email" type="email" ${admin?"required":"disabled"} value="${esc(p.email)}"></div>${admin?'<div class="field wide"><label>Redefinir senha (opcional)</label><input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Deixe vazio para manter a senha"><small class="muted-text">Alterar e-mail ou senha encerra as sessões anteriores do cliente.</small></div>':""}</div>`}
+// Keep the shop's three views together, without duplicating bottom navigation.
+function shopNavigation(current){
+ const entries=[["products","cart","Loja"],["owned","orders","Meus produtos"],["orders","orders","Meus pedidos"]];
+ return '<nav class="shop-section-nav" aria-label="Navegação da loja">'+entries.map(([key,icon,label])=>`<button type="button" class="${current===key?"selected":""}" ${current===key?'aria-current="page"':""} onclick="go('${key}')">${ico(icon)}<span>${label}</span></button>`).join("")+'</nav>';
+}
 function profileAction(icon,label,description,target,color){
  return `<button type="button" class="profile-action profile-${color}" onclick="go('${target}')"><span class="profile-action-icon">${ico(icon)}</span><span class="profile-action-copy"><strong>${label}</strong><small>${description}</small></span><span class="profile-action-arrow" aria-hidden="true">↗</span></button>`;
 }
@@ -69,7 +75,6 @@ function neonProfile(p){
  ${rewardBalanceCard()}
  <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Acesso rápido</h2></div>
  <div class="profile-action-grid">
- ${profileAction("orders","Meus pedidos","Histórico de compras","orders","blue")}
  ${profileAction("ticket","Resgatar cupom","Consultar cupom","coupon","gold")}
  ${profileAction("calendar","Check-in","Participação diária","checkin","teal")}
  ${profileAction("ticket","Jogos","Roleta, Minas e Crash","game","violet")}
@@ -118,7 +123,7 @@ async function renderStore(c,requested,token){
    shopByOrder=requested==="orders";shopTab=shopByOrder?"active":"available";shopFilter="all";
    const options=shopByOrder?[["active","Ativos"],["ended","Encerrados"]]:[["available","Disponíveis"],["active","Ativos"],["ended","Encerrados"]];
    const allCats=new Map(cats.map(x=>[x.id,x.name]));shopOrders.filter(o=>o.category_id!==null).forEach(o=>{if(!allCats.has(o.category_id))allCats.set(o.category_id,o.category_name)});
-   c.innerHTML=`<section class="catalog-showcase"><section class="catalog-hero catalog-hero-new"><div class="catalog-intro"><p>${shopByOrder?"Sua conta":"Loja TESTE"}</p><h1>${shopByOrder?"Meus pedidos":"Produtos"}<span>.</span></h1><p class="catalog-hero-caption">${shopByOrder?"Consulte suas compras":"Explore o catálogo de produtos"}</p></div><div class="catalog-hero-art" aria-hidden="true"><span class="catalog-hero-orbit"></span><span class="catalog-hero-symbol">${ico(shopByOrder?"orders":"cart")}</span></div></section><section class="shop-balance catalog-balance"><div class="catalog-balance-icon">${ico("wallet")}</div><div class="catalog-balance-copy"><small>Saldo de depósito para compras</small><strong data-purchase-balance aria-live="polite">Consultando…</strong></div><button class="btn" onclick="openWalletOperation('deposit')">Depositar <span aria-hidden="true">+</span></button></section><div class="shop-tabs catalog-tabs">${options.map(x=>`<button data-tab="${x[0]}" onclick="selectShopTab('${x[0]}')">${x[1]}</button>`).join("")}</div><div class="catalog-filter-row"><h2>Categorias</h2><div class="category-strip"><button data-cat="all" onclick="selectCategory('all')">Todas</button>${[...allCats].map(([id,name])=>`<button data-cat="${Number(id)}" onclick="selectCategory('${Number(id)}')">${esc(name)}</button>`).join("")}</div></div><div id="checkoutEditor"></div><div class="shop-grid catalog-grid" id="catalogContent"></div>${shopByOrder?'<button class="btn" onclick="go(\'archive\')">Consultar pedidos anteriores em reais</button>':""}</section>`;renderCatalog();return
+   c.innerHTML=`<section class="catalog-showcase">${shopNavigation("products")}<section class="catalog-hero catalog-hero-new"><div class="catalog-intro"><p>${shopByOrder?"Sua conta":"Loja Just Invest"}</p><h1>${shopByOrder?"Meus pedidos":"Produtos"}<span>.</span></h1><p class="catalog-hero-caption">${shopByOrder?"Consulte suas compras":"Explore o catálogo de produtos"}</p></div><div class="catalog-hero-art" aria-hidden="true"><span class="catalog-hero-orbit"></span><span class="catalog-hero-symbol">${ico(shopByOrder?"orders":"cart")}</span></div></section><section class="shop-balance catalog-balance"><div class="catalog-balance-icon">${ico("wallet")}</div><div class="catalog-balance-copy"><small>Saldo de depósito para compras</small><strong data-purchase-balance aria-live="polite">Consultando…</strong></div><button class="btn" onclick="openWalletOperation('deposit')">Depositar <span aria-hidden="true">+</span></button></section><div class="shop-tabs catalog-tabs">${options.map(x=>`<button data-tab="${x[0]}" onclick="selectShopTab('${x[0]}')">${x[1]}</button>`).join("")}</div><div class="catalog-filter-row"><h2>Categorias</h2><div class="category-strip"><button data-cat="all" onclick="selectCategory('all')">Todas</button>${[...allCats].map(([id,name])=>`<button data-cat="${Number(id)}" onclick="selectCategory('${Number(id)}')">${esc(name)}</button>`).join("")}</div></div><div id="checkoutEditor"></div><div class="shop-grid catalog-grid" id="catalogContent"></div>${shopByOrder?'<button class="btn" onclick="go(\'archive\')">Consultar pedidos anteriores em reais</button>':""}</section>`;renderCatalog();return
   }
   if(requested==="categories"){
    const rows=await api("/categories");if(!same())return;shopCats=rows;c.innerHTML=head("Categorias","Organize os produtos e limite a quantidade de acessos ativos por cliente.",'<button class="primary" onclick="categoryEditor()">+ Nova categoria</button>')+`<div id="categoryEditor"></div><div class="panel">${rows.length?table(["Categoria","Descrição","Limite ativo por cliente","Estado","Ações"],rows.map(x=>[esc(x.name),esc(x.description),esc(x.active_limit),x.active?"Ativa":"Desativada",`<button class="btn" onclick="categoryEditor(${Number(x.id)})">Editar</button>`])):'<div class="empty">Crie sua primeira categoria.</div>'}</div>`;return
@@ -198,7 +203,7 @@ async function claimOwned(id,button){
 }
 async function renderOwned(c,t){
  const current=()=>t===renderGeneration&&page==="owned";
- const title='<h1 class="ownedTitle">Meus produtos</h1><p class="ownedSubtitle">À meia-noite de Brasília, o cronômetro libera o botão Resgatar. Após resgatar, começa a próxima contagem.</p>';
+ const title=shopNavigation("owned")+'<h1 class="ownedTitle">Meus produtos</h1><p class="ownedSubtitle">À meia-noite de Brasília, o cronômetro libera o botão Resgatar. Após resgatar, começa a próxima contagem.</p>';
  c.innerHTML=title+blank("Carregando…");
  try{
   const rows=await api("/my-products");

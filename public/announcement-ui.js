@@ -1,6 +1,6 @@
 /* One welcome modal per entry; refresh/login or returning from admin preview starts a new entry. */
 let announcementEntry=0,announcementDialog=null;
-const defaultAnnouncementImage="/announcement-banner.png";
+const defaultAnnouncementImage="/neon-hero.webp";
 function resetAnnouncement(){
  announcementEntry++;
  if(announcementDialog){announcementDialog.close();announcementDialog.remove();announcementDialog=null}

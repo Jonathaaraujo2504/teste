@@ -1,0 +1,153 @@
+/* Shared customer palettes: every view inherits the confirmed membership theme.
+   Transaction states, disabled controls and product photos retain their meaning. */
+body.client-mode[data-loyalty-team="nokia"]{
+ --tc-base:#092b7d;--tc-deep:#06204e;--tc-mid:#1453ab;--tc-accent:#155ed0;--tc-hi:#91d9ff;--tc-metal:#bdeaff;--tc-ink:#13376a;--tc-muted:#526b8c;--tc-border:#bfd6f1;--tc-surface:#f4f9ff;--tc-soft:#e0edff;--tc-canvas:#e8f3ff;--tc-contrast:#09254f;--tc-on:#fff;--tc-on-muted:#d8eaff;
+ --wheel-1:#12438c;--wheel-2:#2067b4;--wheel-3:#163e73;--wheel-4:#176ba5;--wheel-5:#2d5292;--wheel-6:#0c4d78;--wheel-7:#265db3;--wheel-8:#25436a
+}
+body.client-mode[data-loyalty-team="samsung"]{
+ --tc-base:#17120c;--tc-deep:#110e0a;--tc-mid:#4b351b;--tc-accent:#765324;--tc-hi:#eac586;--tc-metal:#f5dcad;--tc-ink:#493318;--tc-muted:#756044;--tc-border:#d2b88a;--tc-surface:#fcf6e9;--tc-soft:#eedfc2;--tc-canvas:#f1e7d4;--tc-contrast:#24180b;--tc-on:#fff4db;--tc-on-muted:#e8d4af;
+ --wheel-1:#583c18;--wheel-2:#89602d;--wheel-3:#403020;--wheel-4:#765328;--wheel-5:#664720;--wheel-6:#442c17;--wheel-7:#75542a;--wheel-8:#332719
+}
+body.client-mode[data-loyalty-team="apple"]{
+ --tc-base:#381021;--tc-deep:#260b18;--tc-mid:#76213f;--tc-accent:#9b3558;--tc-hi:#ed9fbc;--tc-metal:#f6c3d5;--tc-ink:#55182f;--tc-muted:#825369;--tc-border:#d4a0b4;--tc-surface:#f9e8ef;--tc-soft:#efd2df;--tc-canvas:#f0dce5;--tc-contrast:#461127;--tc-on:#fff0f5;--tc-on-muted:#f1cad9;
+ --wheel-1:#681937;--wheel-2:#a33e60;--wheel-3:#59142d;--wheel-4:#8e2c4d;--wheel-5:#70244b;--wheel-6:#541d37;--wheel-7:#982a54;--wheel-8:#472034
+}
+body.client-mode[data-loyalty-team]{
+ --tc-hero:radial-gradient(ellipse at 92% 10%,var(--tc-mid),transparent 72%),linear-gradient(125deg,var(--tc-deep),var(--tc-base));
+ --tc-action:linear-gradient(130deg,var(--tc-accent),var(--tc-mid));
+ --tc-raised:linear-gradient(145deg,var(--tc-surface),var(--tc-soft));
+ --tc-shadow:0 10px 24px color-mix(in srgb,var(--tc-base) 20%,transparent);
+ --tc-trim:color-mix(in srgb,var(--tc-hi) 55%,var(--tc-mid));
+}
+
+
+/* Common cards, copy, forms and navigation. */
+body.client-mode[data-loyalty-team] .customer-app :is(.main){background:linear-gradient(180deg,var(--tc-canvas),var(--tc-surface));--ink:var(--tc-ink);--muted:var(--tc-muted);--accent:var(--tc-accent);color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.main :is(h1,h2,h3),.team-top h1,.game-heading h1,.game-hub-head h1,.catalog-card-body h3,.payment-panel h3){color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.panel,.account-group,.catalog-card,.shop-order-card,.shop-product-card,.ownedCard,.team-breakdown,.team-level-tabs,.coupon-redeem-card,.payment-panel,.payment-history,.payment-method,.catalog-showcase .catalog-tabs,.shop-tabs,.payment-tabs button,.wallet-extract,.catalog-balance,.language-menu,.language-menu button){background:var(--tc-surface);border-color:var(--tc-border);color:var(--tc-ink);box-shadow:0 6px 19px color-mix(in srgb,var(--tc-base) 7%,transparent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.empty,.shop-product-data>div,.catalog-details>div,.crash-odds div,.team-member-heading span,.team-member-avatar,.shop-product-icon,.parcel,.coupon-card-icon,.payment-symbol,.payment-method-brand,.payment-steps li>span,.scan-placeholder,.shop-chip,.catalog-showcase .catalog-balance-icon){background:var(--tc-soft);border-color:var(--tc-border);color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.btn,.category-strip button,.payment-quick button,.coupon-help,.catalog-showcase .catalog-balance button,.payment-copy button,.team-invite .btn){background:var(--tc-soft);border-color:var(--tc-border);color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.primary,.catalog-card .catalog-buy,.catalog-showcase .catalog-tabs button.selected,.shop-tabs button.selected,.category-strip button.selected,.catalog-filter-row .category-strip button.selected,.team-level-tabs button[aria-pressed=true],.payment-tabs button.selected,.payment-quick button.selected,.payment-submit:not(:disabled),.coupon-redeem-card .coupon-submit,.payment-copy button:not(:disabled)){background:var(--tc-action);border-color:var(--tc-accent);color:var(--tc-on);box-shadow:0 5px 13px color-mix(in srgb,var(--tc-mid) 25%,transparent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.shop-tabs button:not(.selected),.catalog-showcase .catalog-tabs button:not(.selected),.team-level-tabs button:not([aria-pressed=true]),.payment-tabs button:not(.selected) small,.category-strip button:not(.selected),.catalog-description,.catalog-price small,.catalog-details small,.catalog-redemption,.catalog-points,.shop-muted,.shop-product-card p,.ownedCard small,.ownedSubtitle,.team-top p,.team-breakdown span,.team-invite label,.team-code small,.team-member small,.team-empty,.coupon-mini-label,.coupon-redeem-card>p,.coupon-note,.payment-muted,.payment-panel .payment-muted,.payment-heading p,.payment-panel-title p,.payment-result p,.payment-method-copy small,.payment-history-count,.payment-destination span,.payment-destination small,.payment-total,.game-hub-head .muted-text,.crash-info p,.crash-odds span){color:var(--tc-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-price strong,.catalog-details strong,.catalog-redemption strong,.catalog-showcase .catalog-balance strong,.shop-balance strong,.shop-product-data strong,.shop-order-info strong,.shop-card-main h3,.team-breakdown strong,.team-code strong,.team-member-values b,.team-invite h3,.team-member-heading h3,.coupon-redeem-card h2,.payment-total strong,.payment-destination b,.payment-steps b,.payment-history summary,.game-hub-head p:first-child,.crash-odds b){color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.main :is(input:not([type=checkbox]):not([type=radio]),select,textarea):not(:disabled)){border-color:var(--tc-border);background:var(--tc-surface);color:var(--tc-ink);accent-color:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.main :is(input,select,textarea,button):focus-visible){outline:2px solid var(--tc-accent);outline-offset:3px}
+body.client-mode[data-loyalty-team] .customer-app :is(.language-menu button[aria-pressed=true],.display-currency-context:not([hidden])){background:var(--tc-soft);color:var(--tc-ink);border-color:var(--tc-border)}
+body.client-mode[data-loyalty-team] .customer-app :is(.language-menu small){color:var(--tc-muted)}
+
+/* Referral network: one palette, four tonal shades. */
+body.client-mode[data-loyalty-team] .customer-app :is(.team-hero,.team-stat,.team-blue,.team-green,.team-orange,.team-violet){background:var(--tc-hero);border:1px solid var(--tc-trim);color:var(--tc-on);box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-stat:nth-child(2)){background:linear-gradient(125deg,var(--tc-base),var(--tc-mid))}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-stat:nth-child(3)){background:linear-gradient(140deg,var(--tc-mid),var(--tc-accent))}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-stat:nth-child(4)){background:linear-gradient(125deg,var(--tc-base),var(--tc-accent))}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-hero span,.team-hero small,.team-hero-icon,.team-stat span){color:var(--tc-on-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-hero-icon){border-color:var(--tc-trim);background:color-mix(in srgb,var(--tc-hi) 15%,transparent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-top h1 span){color:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-breakdown>div+div,.team-member,.shop-divider,.catalog-redemption,.ownedValues div+div){border-color:var(--tc-border)}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-page dialog){background:var(--tc-surface);border:1px solid var(--tc-border);color:var(--tc-ink)}
+
+/* Coupon and gift illustration. */
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-hero){background:var(--tc-hero);border:1px solid var(--tc-trim);box-shadow:var(--tc-shadow);color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-hero-copy h1,.coupon-hero-balance strong){color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-hero-copy h1 span,.coupon-spark,.coupon-star,.coupon-submit span){color:var(--tc-hi);text-shadow:0 0 16px var(--tc-mid)}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-hero-copy p,.coupon-hero-balance span,.coupon-hero-balance small,.coupon-hero-balance .ui-ico){color:var(--tc-on-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-glow){background:radial-gradient(circle,color-mix(in srgb,var(--tc-hi) 25%,transparent),transparent 65%)}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-orbit,.coupon-orbit.orbit-b,.coupon-hero-balance){border-color:var(--tc-trim)}
+body.client-mode[data-loyalty-team] .customer-app :is(.gift-body,.gift-lid){background:linear-gradient(135deg,var(--tc-accent),var(--tc-base));box-shadow:inset 0 1px 5px var(--tc-trim),0 6px 12px #0003}
+body.client-mode[data-loyalty-team] .customer-app .gift-band,body.client-mode[data-loyalty-team] .customer-app .gift-body::after,body.client-mode[data-loyalty-team] .customer-app .gift-bow b{background:linear-gradient(90deg,var(--tc-hi),var(--tc-metal),var(--tc-hi));box-shadow:none}
+body.client-mode[data-loyalty-team] .customer-app :is(.gift-bow i){border-color:var(--tc-hi);box-shadow:inset 0 0 4px var(--tc-metal),0 2px 6px #0003}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-result.pending){background:var(--tc-soft);color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.coupon-note span){color:var(--tc-accent)}
+
+/* Product catalogue, owned products, and wallet controls. */
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-hero-new,.catalog-media:not(.catalog-has-photo),.game-score,.wallet-card.attendance){background:var(--tc-hero);border-color:var(--tc-trim);color:var(--tc-on);box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-intro h1,.catalog-intro p,.catalog-hero-new .catalog-hero-caption,.catalog-hero-symbol,.game-score small,.wallet-card.attendance small,.wallet-card.attendance .wallet-top){color:var(--tc-on-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-intro h1){color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-intro h1 span,.catalog-intro>p:first-child){color:var(--tc-hi)}
+body.client-mode[data-loyalty-team] .customer-app .catalog-hero-new::before{background:repeating-linear-gradient(120deg,transparent 0 42px,#ffffff0a 43px 44px),linear-gradient(105deg,var(--tc-deep),transparent 76%)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-card,.catalog-card.catalog-violet){--catalog-accent:var(--tc-hi);--catalog-glow:var(--tc-mid)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-hero-orbit,.catalog-art-platform){border-color:var(--tc-trim);box-shadow:0 0 30px color-mix(in srgb,var(--tc-hi) 24%,transparent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-hero-symbol,.catalog-art-box,.catalog-category){background:linear-gradient(140deg,var(--tc-mid),var(--tc-deep));color:var(--tc-on);border-color:var(--tc-trim);box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-no-photo){color:var(--tc-on-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.catalog-media.catalog-has-photo){background:var(--tc-soft)}
+body.client-mode[data-loyalty-team] .customer-app :is(.nextPay:not(.claim-ready),.cycleSummary){background:var(--tc-soft);color:var(--tc-ink);border-color:var(--tc-border)}
+body.client-mode[data-loyalty-team] .customer-app :is(.ownedCard .claim-ready){background:var(--tc-action);color:var(--tc-on);box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.ownedCard .claim-ready small){color:var(--tc-on-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.ownedCard progress){accent-color:var(--tc-accent);background:var(--tc-soft)}
+body.client-mode[data-loyalty-team] .customer-app .ownedCard progress::-webkit-progress-bar{background:var(--tc-soft)}
+body.client-mode[data-loyalty-team] .customer-app .ownedCard progress::-webkit-progress-value{background:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.ownedValues div+div b){color:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-method.selected,.payment-method.usdt-choice.selected){background:var(--tc-raised);border-color:var(--tc-accent);box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-method.selected .payment-method-check,.payment-method.usdt-choice.selected .payment-method-check,.payment-tabs button.selected .payment-symbol,.usdt-token){background:var(--tc-action);border-color:var(--tc-trim);color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.pix-method-icon i){background:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-amount,.payment-qr,.usdt-estimate,.usdt-status,.payment-history-count,.payment-destination){background:var(--tc-soft);border-color:var(--tc-border);color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-amount input,.payment-amount>span,.usdt-estimate strong,.scan-placeholder span,#pixPlaceholder b){color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-amount:focus-within){border-color:var(--tc-accent);box-shadow:0 0 0 3px var(--tc-soft)}
+body.client-mode[data-loyalty-team] .customer-app :is(.usdt-estimate small,#pixPlaceholder,.payment-destination small){color:var(--tc-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-submit:disabled,.payment-copy button:disabled,.payment-panel input:disabled,.payment-panel select:disabled){background:var(--tc-soft);color:var(--tc-muted);border-color:var(--tc-border);cursor:not-allowed}
+body.client-mode[data-loyalty-team] .customer-app :is(.payment-tabs button.selected small){color:var(--tc-on-muted)}
+
+/* Game screens: paint only, no game rules or payout changes. */
+body.client-mode[data-loyalty-team] .customer-app :is(.game-hub-card,.wheel-cover,.mines-cover,.crash-cover){background:var(--tc-hero)!important;color:var(--tc-on)!important;border:1px solid var(--tc-trim)!important;box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.game-cover-art,.crash-cover-art,.wheel-main,.mines-board-wrap,.crash-stage){background:radial-gradient(ellipse at 55% 40%,var(--tc-mid),var(--tc-deep) 80%);border-color:var(--tc-trim);color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.game-cover-copy,.crash-cover .game-cover-copy,.wheel-prizes,.mines-controls,.mines-game-card,.wheel-game-card){background:var(--tc-base);color:var(--tc-on);border-color:var(--tc-trim)}
+body.client-mode[data-loyalty-team] .customer-app :is(.game-cover-copy h2,.game-cover-copy>b,.crash-cover .game-cover-copy b,.crash-cover-art strong,.wheel-prizes h2,.mines-controls h2,.mines-stats strong,.mines-cashout strong,.crash-number:not(.crash-lost .crash-number) strong){color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.game-cover-copy>span,.game-cover-copy p,.crash-cover .game-cover-copy span,.crash-cover .game-cover-copy p,.wheel-kicker,.wheel-prize-row small,.wheel-message,.mines-note,.mines-rules p,.mines-controls .field label,.mines-stats small,.mines-cashout small,.mines-message,.mines-board-top,.crash-stage-top,.crash-axis,.crash-number small,.crash-number span){color:var(--tc-on-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.mini-wheel){background:conic-gradient(var(--wheel-1) 0 45deg,var(--wheel-2) 45deg 90deg,var(--wheel-3) 90deg 135deg,var(--wheel-4) 135deg 180deg,var(--wheel-5) 180deg 225deg,var(--wheel-6) 225deg 270deg,var(--wheel-7) 270deg 315deg,var(--wheel-8) 315deg);border-color:var(--tc-hi);box-shadow:0 0 0 5px var(--tc-mid),0 12px 30px #0006}
+body.client-mode[data-loyalty-team] .customer-app :is(.wheel-disc){border-color:var(--tc-hi);outline-color:var(--tc-metal);box-shadow:0 0 0 9px var(--tc-deep),0 14px 34px #0007}
+body.client-mode[data-loyalty-team] .customer-app :is(.mini-wheel span,.wheel-hub,.wheel-pointer,.mini-pointer){background:linear-gradient(145deg,var(--tc-metal),var(--tc-hi));color:var(--tc-contrast);border-color:var(--tc-metal)}
+body.client-mode[data-loyalty-team] .customer-app :is(.wheel-spin,.mines-primary,.mines-primary.cashout,.crash-primary,.crash-primary.cashout){background:linear-gradient(145deg,var(--tc-metal),var(--tc-hi));color:var(--tc-contrast);box-shadow:0 4px 0 var(--tc-mid)}
+body.client-mode[data-loyalty-team] .customer-app :is(.wheel-prizes .btn,.mines-stats>div,.mines-cashout,.mines-grid,.mines-controls .field input){background:var(--tc-deep);color:var(--tc-on);border-color:var(--tc-trim)}
+body.client-mode[data-loyalty-team] .customer-app :is(.mini-mines span:not(.mine),.mini-mines span.gem,.mines-cell:not(.gem-open):not(.mine-open)){background:linear-gradient(145deg,var(--tc-mid),var(--tc-base));color:var(--tc-hi);border-color:var(--tc-trim);box-shadow:0 4px 0 var(--tc-deep)}
+body.client-mode[data-loyalty-team] .customer-app :is(.mines-cell:not(:disabled):hover){background:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.mines-board-top b,.crash-cover-icon){color:var(--tc-hi);text-shadow:0 0 24px var(--tc-mid)}
+body.client-mode[data-loyalty-team] .customer-app :is(.crash-stage-top i){background:var(--tc-hi)}
+body.client-mode[data-loyalty-team] .customer-app :is(.crash-cover-grid){background:linear-gradient(color-mix(in srgb,var(--tc-hi) 15%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--tc-hi) 15%,transparent) 1px,transparent 1px);background-size:27px 27px}
+
+/* Profile, shortcuts, support, and entry announcement. */
+body.client-mode[data-loyalty-team] .customer-app :is(.profile-action,.profile-action.profile-blue,.profile-action.profile-violet,.profile-action.profile-teal,.neon-feature-shop,.neon-feature-games,.profile-support-banner){background:var(--tc-hero);border-color:var(--tc-trim);color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.profile-action-copy strong,.profile-action-copy small,.profile-support-text strong,.profile-support-text small,.neon-feature-copy strong,.neon-feature-copy small,.neon-feature-arrow,.profile-action-arrow){color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app :is(.profile-action-icon,.profile-support-icon,.neon-feature-symbol,.neon-game-cubes span,.neon-game-cubes span:nth-child(1),.neon-game-cubes span:nth-child(3)){background:linear-gradient(140deg,var(--tc-mid),var(--tc-base));color:var(--tc-metal);border-color:var(--tc-trim);box-shadow:0 5px 12px #0003}
+body.client-mode[data-loyalty-team] .customer-app :is(.neon-shortcuts button,.neon-profile .profile-account-list .account-row){background:var(--tc-surface);border-color:var(--tc-border);color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.neon-shortcuts button>span,.neon-profile .account-row-icon){background:var(--tc-soft);color:var(--tc-accent)}
+body.client-mode[data-loyalty-team] .customer-app :is(.neon-profile .account-row-copy strong){color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] .customer-app :is(.neon-profile .account-row-copy small){color:var(--tc-muted)}
+body.client-mode[data-loyalty-team] .customer-app :is(.neon-profile .profile-logout,.neon-profile .profile-logout:hover){background:var(--tc-hero);border-color:var(--tc-trim);color:var(--tc-on)}
+body.client-mode[data-loyalty-team] :is(.notice-dialog,.notice-body){background:var(--tc-surface);color:var(--tc-ink);border-color:var(--tc-border)}
+body.client-mode[data-loyalty-team] :is(.notice-body h2){color:var(--tc-ink)}
+body.client-mode[data-loyalty-team] :is(.notice-body p){color:var(--tc-muted)}
+body.client-mode[data-loyalty-team] :is(.notice-continue,.notice-close,.notice-close:hover){background:var(--tc-action);color:var(--tc-on)}
+
+/* WhatsApp: recognizable white/silver/gold logo; same team palette, responsive. */
+body.client-mode[data-loyalty-team] .customer-app :is(#whatsappButton){background:radial-gradient(circle at 30% 20%,var(--tc-accent),var(--tc-base) 72%);color:var(--tc-metal);border-color:var(--tc-hi);box-shadow:0 0 0 5px color-mix(in srgb,var(--tc-hi) 14%,transparent),0 8px 26px color-mix(in srgb,var(--tc-base) 60%,transparent)}
+body.client-mode[data-loyalty-team] .customer-app #whatsappButton::after{border-color:var(--tc-hi)}
+body.client-mode[data-loyalty-team] .customer-app :is(#whatsappButton[aria-expanded=true]){box-shadow:0 0 0 4px var(--tc-trim),0 0 30px var(--tc-mid)}
+body.client-mode[data-loyalty-team] .customer-app :is(.whatsapp-menu){background:var(--tc-hero);border-color:var(--tc-trim);color:var(--tc-on);box-shadow:var(--tc-shadow)}
+body.client-mode[data-loyalty-team] .customer-app :is(.wa-menu-emblem,.wa-channel-icon,.wa-channel-group .wa-channel-icon,.wa-menu-close){background:var(--tc-mid);border-color:var(--tc-trim);color:var(--tc-metal);box-shadow:none}
+body.client-mode[data-loyalty-team] .customer-app :is(.whatsapp-menu .wa-channel,.whatsapp-menu .wa-channel-group,.wa-menu-fallback,.wa-menu-retry){background:color-mix(in srgb,var(--tc-mid) 55%,var(--tc-deep));color:var(--tc-on);border-color:var(--tc-trim)}
+body.client-mode[data-loyalty-team] .customer-app :is(.whatsapp-menu a.wa-channel:hover,.whatsapp-menu a.wa-channel-group:hover,.wa-menu-fallback:hover,.wa-menu-retry:hover){background:var(--tc-mid)}
+body.client-mode[data-loyalty-team] .customer-app :is(.whatsapp-menu small,.wa-channel-status,.wa-channel-arrow){color:var(--tc-on-muted)}
+.wa-icon,.wa-brand-mark{display:block;width:31px;height:31px;flex:none;border:0;border-radius:0;transform:none;background:currentColor;mask:url(/whatsapp-mark.svg) center/contain no-repeat;-webkit-mask:url(/whatsapp-mark.svg) center/contain no-repeat}
+.wa-icon::after{display:none;content:none}.wa-menu-emblem .wa-brand-mark,.wa-channel-icon .wa-brand-mark{width:24px;height:24px}
+body.client-mode[data-loyalty-team="samsung"] .customer-app .main:has(.neon-home-hero,.neon-profile) :is(.neon-section-heading h2,.neon-section-heading .client-link){color:var(--tc-metal)}
+body.client-mode[data-loyalty-team] .customer-app :is(.neon-home-hero,.profile-hero,.rivalry-card,.coupon-hero,.catalog-hero,.game-cover-copy,.wheel-prizes,.mines-controls) :is(h1,h2,h3){color:var(--tc-on)}
+body.client-mode[data-loyalty-team] .customer-app .crash-lost .crash-number strong{color:#ff7187}body.client-mode[data-loyalty-team] .customer-app .crash-won .crash-number strong{color:#80e7b6}
+
+body.client-mode[data-loyalty-team] .customer-app .payment-amount input:not(:disabled){background:transparent;border:0}
+body.client-mode[data-loyalty-team] .customer-app .mines-controls .field input:not(:disabled){background:var(--tc-deep);color:var(--tc-on);border-color:var(--tc-trim)}
+body.client-mode[data-loyalty-team] .customer-app .catalog-card .catalog-buy:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+
+/* Compact navigation; shop subpages remain accessible and use membership colors. */
+.customer-app .client-dock{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+.ui-ico.crown{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m3 7 4.5 4L12 4l4.5 7L21 7l-2 12H5L3 7Z'/%3E%3Cpath d='M5 16h14'/%3E%3C/svg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m3 7 4.5 4L12 4l4.5 7L21 7l-2 12H5L3 7Z'/%3E%3Cpath d='M5 16h14'/%3E%3C/svg%3E")}
+.shop-section-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:6px;border:1px solid var(--tc-border,#c9d8ee);border-radius:20px;background:var(--tc-surface,#fff);margin:0 0 18px;box-shadow:0 6px 20px #0001}
+.shop-section-nav button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:45px;padding:8px 5px;border:0;border-radius:14px;background:transparent;color:var(--tc-ink,#18396b);font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.shop-section-nav button.selected{background:var(--tc-action,#225ce2);color:var(--tc-on,#fff);box-shadow:0 4px 12px #0002}
+.shop-section-nav .ui-ico{flex:none;width:19px;height:19px}
+.vip-shell{display:grid;gap:20px}.vip-hero{position:relative;display:flex;align-items:center;justify-content:space-between;overflow:hidden;padding:32px;border-radius:25px;min-height:180px;background:var(--tc-hero,#123a7d);border:1px solid var(--tc-trim,#91c0ff);box-shadow:var(--tc-shadow);color:var(--tc-on,#fff)}
+.customer-app .vip-hero .vip-copy h1,body.client-mode[data-loyalty-team] .customer-app .vip-hero .vip-copy h1{color:var(--tc-on,#fff);font-size:clamp(48px,8vw,80px);margin:0;line-height:1;letter-spacing:-.05em}
+.vip-copy h1 span{color:var(--tc-hi,#91c0ff)}.vip-copy p{color:var(--tc-on-muted,#d3e6ff);margin:12px 0 0}.vip-emblem{display:grid;place-items:center;width:115px;height:115px;border:1px solid var(--tc-trim,#91c0ff);border-radius:50%;background:var(--tc-mid,#2458a6);color:var(--tc-metal,#c6e8ff);box-shadow:0 0 40px color-mix(in srgb,var(--tc-hi,#91c0ff) 25%,transparent),inset 0 0 25px #0003}.vip-emblem i{width:63px;height:63px}.vip-coming{background:var(--tc-surface,#fff);border:1px solid var(--tc-border,#dce5f4);text-align:center;border-radius:25px;padding:32px;color:var(--tc-ink,#1d365b)}.vip-coming>span{display:inline-grid;place-items:center;width:48px;height:48px;border-radius:15px;background:var(--tc-soft,#e9f1fb);color:var(--tc-accent,#225ce2)}.vip-coming p{color:var(--tc-muted,#63728a);margin:8px 0 20px}
+#whatsappButton .support-badge{position:absolute;top:-3px;right:-3px;z-index:2;box-shadow:0 0 0 2px var(--tc-base,#123a7d)}
+body.client-mode[data-loyalty-team] .customer-app :is(.team-hero strong span,.team-stat strong span){font-size:inherit;color:inherit;font-weight:inherit;line-height:inherit}
+body.client-mode[data-loyalty-team="nokia"] .customer-app .wallet-pair .purchase-balance{background:linear-gradient(125deg,#063879,#1879b8);border-color:#91d9ff}
+@media(max-width:480px){.shop-section-nav button{flex-direction:column;gap:4px;font-size:11px}.vip-hero{padding:24px 18px;min-height:150px}.vip-emblem{width:82px;height:82px}.vip-emblem i{width:45px;height:45px}}

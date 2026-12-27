@@ -65,7 +65,7 @@ const translations=new Map(Object.entries({
 for(const [pt,en] of Object.entries({
 "Cupom inválido, inativo ou vencido.":"Coupon invalid, inactive or expired.","Cupom já utilizado ou limite atingido.":"Coupon already used or redemption limit reached.","Escolha seu jogo":"Choose your game","Partidas de demonstração.":"Demonstration games.","JOGOS":"GAMES","← Jogos":"← Games","Roleta de prêmios":"Prize wheel","Seus pontos":"Your points","Girar":"Spin","Girando…":"Spinning…","Sem prêmio":"No prize","SEM PRÊMIO":"NO PRIZE","Pontos de fidelidade":"Loyalty points","Saldo na carteira":"Wallet balance","Saque via Pix":"Pix withdrawal","Depósito via Pix":"Pix deposit","Informe o valor e a chave de destino.":"Enter the amount and destination key.","Adicione saldo à sua carteira de depósito.":"Add funds to your deposit wallet.","Valor do saque":"Withdrawal amount","Valor do depósito":"Deposit amount","Valor mínimo: R$ 1,00":"Minimum amount: R$ 1.00","Tipo de chave Pix":"Pix key type","Valor solicitado":"Requested amount","Valor do Pix":"Pix amount","Gerar QR Code Pix":"Generate Pix QR code","Confira os dados antes de continuar.":"Check the details before continuing.","Como funciona o saque":"How withdrawals work","Acompanhe cada etapa da solicitação.":"Follow each step of your request.","Informe os dados":"Enter your details","Valor e chave Pix da conta de destino.":"Amount and Pix key of the destination account.","Análise administrativa":"Administrative review","Registros anteriores de depósitos e saques":"Previous deposit and withdrawal records","Registros históricos. Não representam transferências Pix confirmadas.":"Historical records. They do not represent confirmed Pix transfers.","Estado registrado":"Recorded status","Tipo":"Type","Saque":"Withdrawal","QR Code Pix":"Pix QR code","Código Pix copiado.":"Pix code copied.","Selecione e copie o código.":"Select and copy the code.","Consultar histórico anterior":"View previous records","Histórico em reais":"History in BRL","Pago com saldo da loja":"Paid with shop balance","Valor da compra":"Purchase amount","Ver meus produtos":"View my products","Validade até":"Valid until","Recompensa por dia":"Reward per day","Histórico do ciclo":"Cycle history","Nenhuma participação neste ciclo.":"No participation in this cycle.","O ciclo terminou.":"The cycle has ended.","Horário de Brasília (America/Sao_Paulo).":"Brasília time (America/Sao_Paulo)."
 }))translations.set(pt,en);
-for(const [pt,en] of Object.entries({"Loja TESTE":"TESTE Shop","Explore o catálogo de produtos":"Browse the product catalog","Consulte suas compras":"View your purchases","Categorias":"Categories","Sem imagem":"No image","Resgate de teste / dia":"Test redemption / day","Sem pontos de fidelidade":"No loyalty points","Sem categoria":"Uncategorized","Saldo de depósito para compras":"Deposit balance for purchases","Produtos":"Products"}))translations.set(pt,en);
+for(const [pt,en] of Object.entries({"Loja Just Invest":"Just Invest Shop","Explore o catálogo de produtos":"Browse the product catalog","Consulte suas compras":"View your purchases","Categorias":"Categories","Sem imagem":"No image","Resgate de teste / dia":"Test redemption / day","Sem pontos de fidelidade":"No loyalty points","Sem categoria":"Uncategorized","Saldo de depósito para compras":"Deposit balance for purchases","Produtos":"Products"}))translations.set(pt,en);
 for(const [pt,en] of Object.entries({
  "Sua plataforma de vendas":"Your sales platform","Controle":"Manage","tudo em":"everything in","um lugar.":"one place.",
  "Seu perfil, pedidos, carteira e atendimento sempre à mão.":"Your profile, orders, wallet and support at your fingertips.",
@@ -141,7 +141,7 @@ function translateNode(node,toEnglish){
 function applyClientLanguage(){
  const customer=!!document.body.classList.contains("client-mode"),auth=!document.getElementById("auth")?.classList.contains("hidden"),eng=(customer||auth)&&clientLocale==="en";
  document.documentElement.lang=eng?"en":"pt-BR";
- const brand=typeof siteConfig!=="undefined"&&siteConfig.site_name?siteConfig.site_name:"TESTE";document.title=brand+(eng?" — Shop":" — Loja");
+ const brand=typeof siteConfig!=="undefined"&&siteConfig.site_name?siteConfig.site_name:"Just Invest";document.title=brand+(eng?" — Shop":" — Loja");
  for(const e of document.querySelectorAll(".client-header,.client-dock,#content,#whatsappFloat,#toast,.notice-dialog,#auth"))translateNode(e,eng);
  const flag=document.getElementById("languageFlag"),short=document.getElementById("languageShort");if(flag&&flag.textContent!==(clientLocale==="en"?"🇺🇸":"🇧🇷"))flag.textContent=clientLocale==="en"?"🇺🇸":"🇧🇷";if(short&&short.textContent!==(clientLocale==="en"?"EN":"PT"))short.textContent=clientLocale==="en"?"EN":"PT";
  document.querySelectorAll("[data-language]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.language===clientLocale?"true":"false"));
@@ -149,7 +149,7 @@ function applyClientLanguage(){
 }
 let langScheduled=false;
 function scheduleClientLanguage(){if(langScheduled)return;langScheduled=true;queueMicrotask(()=>{langScheduled=false;applyClientLanguage();refreshBalanceDisplays()})}
-function setClientLocale(value){if(!["en","pt-BR"].includes(value))return;clientLocale=value;try{localStorage.setItem("teste-locale",value)}catch{}closeExtras();if(typeof rivalryState!=="undefined"&&rivalryState&&document.querySelector("#rivalrySlot"))document.querySelector("#rivalrySlot").innerHTML=rivalCard(rivalryState);applyClientLanguage();if(typeof refreshBalanceDisplays==="function")refreshBalanceDisplays()}
+function setClientLocale(value){if(!["en","pt-BR"].includes(value))return;clientLocale=value;try{localStorage.setItem("teste-locale",value)}catch{}closeExtras();if(typeof rivalryState!=="undefined"&&rivalryState&&document.querySelector("#rivalrySlot"))document.querySelector("#rivalrySlot").innerHTML=rivalCard(rivalryState);applyClientLanguage();if(typeof refreshBalanceDisplays==="function")refreshBalanceDisplays();if(typeof page!=="undefined"&&page==="vip"&&user?.role==="customer")go("vip")}
 function closeExtras(){for(const [menu,button] of [["languageMenu","languageButton"],["whatsappMenu","whatsappButton"]]){const e=document.getElementById(menu);if(e)e.hidden=true;document.getElementById(button)?.setAttribute("aria-expanded","false")}}
 function safeWhatsAppLink(value,kind){
  try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash)return null;
@@ -158,13 +158,15 @@ function safeWhatsAppLink(value,kind){
  }catch{}return null
 }
 for(const [pt,en] of Object.entries({"Canais oficiais da loja":"Official store channels","Link ainda não configurado":"Link not configured yet","Abrir chat de suporte":"Open support chat"}))translations.set(pt,en);
+for(const [pt,en] of Object.entries({"Área VIP em breve.":"VIP area coming soon.","Em preparação":"Coming soon","As condições e os benefícios serão anunciados aqui.":"Terms and benefits will be announced here.","Voltar ao início":"Back to home"}))translations.set(pt,en);
+for(const [pt,en] of Object.entries({"Compartilhe seu link de indicação.":"Share your referral link.","Resumo da equipe":"Team summary"}))translations.set(pt,en);
 let extrasGeneration=0;
 function waElement(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
 function buildWhatsAppMenu(d={},state="ready"){
  const m=document.getElementById("whatsappMenu");if(!m)return;
  m.replaceChildren();
  const header=waElement("div","wa-menu-header"),title=waElement("div","wa-menu-title");
- const emblem=waElement("span","wa-menu-emblem","☎");emblem.setAttribute("aria-hidden","true");
+ const emblem=waElement("span","wa-menu-emblem");emblem.append(waElement("span","wa-brand-mark"));emblem.setAttribute("aria-hidden","true");
  title.append(waElement("strong","","WhatsApp"),waElement("small","","Canais oficiais da loja"));
  const close=waElement("button","wa-menu-close","×");close.type="button";close.setAttribute("aria-label","Fechar");close.onclick=()=>{closeExtras();document.getElementById("whatsappButton")?.focus()};
  header.append(emblem,title,close);m.append(header);
@@ -173,7 +175,7 @@ function buildWhatsAppMenu(d={},state="ready"){
   const url=state==="ready"?safeWhatsAppLink(d["whatsapp_"+kind],kind):null;
   const item=waElement(url?"a":"div","wa-channel wa-channel-"+kind+(url?"":" wa-channel-disabled"));
   if(url){item.href=url;item.target="_blank";item.rel="noopener noreferrer";item.onclick=closeExtras}
-  const symbol=waElement("span","wa-channel-icon",icon);symbol.setAttribute("aria-hidden","true");
+  const symbol=waElement("span","wa-channel-icon",kind==="support"?"":icon);if(kind==="support")symbol.append(waElement("span","wa-brand-mark"));symbol.setAttribute("aria-hidden","true");
   const copy=waElement("span","wa-channel-copy");copy.append(waElement("strong","",label),waElement("small","",url?desc:state==="loading"?"Consultando…":state==="error"?"Consulta indisponível":"Link ainda não configurado"));
   const action=waElement("span",url?"wa-channel-arrow":"wa-channel-status",url?"↗":"—");action.setAttribute("aria-hidden","true");
   item.append(symbol,copy,action);content.append(item);
