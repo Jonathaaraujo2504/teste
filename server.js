@@ -1,3 +1,4 @@
+const teamReferrals=require("./team-referrals");
 const announcement=require("./announcement");
 const payments=require("./payments");
 const demoWallet=require("./demo-wallet");
@@ -103,6 +104,7 @@ async function init() {
   await store.init(pool);
   await demoWallet.init(pool);
   await commerce.init(pool);
+  await teamReferrals.init(pool);
   await promo.init(pool);
   await loyalty.init(pool);
   await mines.init(pool);
@@ -267,7 +269,8 @@ payments.install({app,requireAuth,requireCustomer});
 announcement.install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute});
 store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
-commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals});
+teamReferrals.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});

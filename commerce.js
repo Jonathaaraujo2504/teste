@@ -48,7 +48,7 @@ const couponInput=b=>{const discount=cents(b?.discount);if(!discount)throw bad("
 function checkedDiscount(price,discount){if(discount>=price)throw bad("Este cupom não se aplica a este preço.");return discount}
 const orderSelect="o.id,o.user_id,o.product_id,o.product_name,o.category_id,o.category_name,o.duration_days,o.price_cents,o.discount_cents,o.credit_cents,o.wallet_paid_cents,o.game_points,o.total_cents,o.status,o.created_at,o.paid_at,o.expires_at,CASE WHEN o.status='paid' AND o.expires_at>NOW() THEN 'active' WHEN o.status='paid' THEN 'ended' ELSE o.status END AS access_status";
 const configSql="SELECT active,start_date::text,days,reward_cents,left(opens::text,5) AS opens,left(closes::text,5) AS closes,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date::text AS today,to_char(NOW() AT TIME ZONE 'America/Sao_Paulo','HH24:MI') AS now_time,((NOW() AT TIME ZONE 'America/Sao_Paulo')::date-start_date+1) AS cycle_day FROM retail_checkin_config WHERE id=1";
-function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
+function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals}){
  const wrap=f=>async(r,s,n)=>{try{if(r.method&&r.method!=="GET"&&r.is&&!r.is("application/json"))throw bad("Envie JSON.",415);await f(r,s)}catch(e){if(e.status)return s.status(e.status).json({error:e.message});if(e.code==="23505")return s.status(409).json({error:"Código, referência ou registro já utilizado."});n(e)}};
  const admin=(m,p,f)=>app[m](p,requireAuth,requireAdmin,wrap(f)),customer=(m,p,f)=>app[m](p,requireAuth,requireCustomer,wrap(f)),auth=(m,p,f)=>app[m](p,requireAuth,wrap(f)),uid=r=>r.session.user.id;
  admin("get","/api/retail/coupons",async(r,s)=>s.json((await pool.query("SELECT c.*, c.valid_until::text AS valid_until,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='paid') AS uses,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='pending_payment') AS reserved FROM retail_coupons c ORDER BY c.id DESC")).rows));
@@ -76,9 +76,13 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
      const q=await c.query(`UPDATE retail_orders o SET claimed_days=v.eligible_days
        FROM purchased_cycles v WHERE o.id=$1 AND o.user_id=$2 AND o.status='paid'
        AND v.id=o.id AND v.daily_cents>0 AND v.eligible_days>o.claimed_days
-       RETURNING o.claimed_days-v.credited_days AS days,o.daily_cents`,[oid,uid(r)]);
+       RETURNING o.claimed_days-v.credited_days AS days,o.daily_cents,o.claimed_days,o.wallet_paid_cents`,[oid,uid(r)]);
      if(!q.rowCount)throw bad("Nenhum resgate disponível para este produto.",409);
      const days=Number(q.rows[0].days),amount=days*Number(q.rows[0].daily_cents);
+     if(teamReferrals&&Number(q.rows[0].wallet_paid_cents)>0){
+       const end=Number(q.rows[0].claimed_days);
+       for(let d=end-days+1;d<=end;d++)await teamReferrals.record(c,{memberId:uid(r),orderId:oid,kind:"claim",day:d,base:Number(q.rows[0].daily_cents)});
+     }
      return {ok:true,days,amount_cents:amount};
    });
    s.json(result);
@@ -114,6 +118,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
    VALUES($1,$2,$3,$4,$5,$6,$7,0,$7,$8,0,$7,$9,$10,'paid',NOW(),NOW()+$6*INTERVAL '24 hours') RETURNING *
    `,[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,request,Number(p.game_points||0),Number(p.daily_cents||0)])).rows[0];
   await loyalty.award(c,order);
+  if(teamReferrals)await teamReferrals.record(c,{memberId:uid(r),orderId:order.id,kind:"purchase",base:price});
   return order;
  });s.status(201).json(result)});
  admin("get","/api/retail/checkin",async(r,s)=>{const [config,rows]=await Promise.all([pool.query(configSql),pool.query("SELECT k.day::text,k.created_at,u.name,u.email FROM retail_checkins k JOIN users u ON u.id=k.user_id ORDER BY k.id DESC LIMIT 500")]);s.json({config:config.rows[0],rows:rows.rows})});
