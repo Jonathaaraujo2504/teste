@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),payments=require("../payments");
+const ctx=vm.createContext({});vm.runInContext(fs.readFileSync("public/celebration-ui.js","utf8"),ctx);
+const valid={id:"gateway-123",kind:"deposit",currency:"BRL",amount_minor:5000,status:"confirmed",confirmed_at:"2026-12-27T00:00:00Z"};
+const accepts=e=>vm.runInContext("feedbackPayment("+JSON.stringify(e)+")",ctx);
+assert.equal(accepts(valid),true);assert.equal(accepts({...valid,kind:"withdraw",currency:"USDT"}),true);
+for(const patch of [{status:"pending"},{status:"approved"},{status:"denied"},{status:"failed"},{kind:"unknown"},{amount_minor:0},{amount_minor:-1},{amount_minor:1.2},{currency:"EUR"},{id:""},{confirmed_at:""}])assert.equal(accepts({...valid,...patch}),false);
+const routes={},app={get(p,...f){routes[p]=f},post(){}},auth=()=>{},customer=()=>{};payments.install({app,requireAuth:auth,requireCustomer:customer});
+const f=routes["/api/payments/confirmed-events"];assert.equal(f[0],auth);assert.equal(f[1],customer);let data;f.at(-1)({},{set(){return this},json(x){data=x}});assert.deepEqual(data,{mode:"disabled",events:[]});
+const ui=fs.readFileSync("public/commerce-ui.js","utf8");assert.match(ui,/order\?\.status==="paid"/);assert.match(ui,/feedbackPurchase\(order,p,unlock\)/);
+console.log("PASS feedback: explicit confirmed payment status, guarded empty production feed, purchase confirmation after paid response");
