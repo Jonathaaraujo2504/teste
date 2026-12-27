@@ -1,3 +1,4 @@
+const whatsapp=require("./whatsapp");
 const teamReferrals=require("./team-referrals");
 const announcement=require("./announcement");
 const payments=require("./payments");
@@ -101,6 +102,7 @@ async function init() {
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
     ('support_email',''),('currency','BRL')
     ON CONFLICT(setting_key) DO NOTHING`);
+  await whatsapp.installDefaults(pool);
   await store.init(pool);
   await demoWallet.init(pool);
   await commerce.init(pool);
@@ -271,6 +273,7 @@ store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMI
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals});
 teamReferrals.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+whatsapp.install({app,pool,requireAuth,requireAdmin});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});
