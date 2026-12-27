@@ -115,7 +115,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
   await wallet.changePurchase(c,uid(r),-price,"purchase","Compra imediata: "+p.name);
   const order=(await c.query(`
    INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,request_id,credit_cents,wallet_paid_cents,game_points,daily_cents,status,paid_at,expires_at)
-   VALUES($1,$2,$3,$4,$5,$6,$7,0,$7,$8,0,$7,$9,$10,'paid',NOW(),NOW()+$6*INTERVAL '24 hours') RETURNING *
+   VALUES($1,$2,$3,$4,$5,$6::integer,$7,0,$7,$8,0,$7,$9,$10,'paid',NOW(),NOW()+($6::integer * INTERVAL '24 hours')) RETURNING *
    `,[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,request,Number(p.game_points||0),Number(p.daily_cents||0)])).rows[0];
   await loyalty.award(c,order);
   if(teamReferrals)await teamReferrals.record(c,{memberId:uid(r),orderId:order.id,kind:"purchase",base:price});
