@@ -6,7 +6,7 @@ Consulte [JOGOS-ATUALIZADOS.md](JOGOS-ATUALIZADOS.md) para as regras atuais, [RE
 
 Em Administração → Bônus de cadastro, defina o valor em reais (padrão R$ 10,00), ou desative. O crédito é lançado uma única vez no saldo disponível simulado na mesma transação PostgreSQL da criação de um cliente. Contas existentes e depósitos não são alterados; não há pagamentos reais. A configuração se mantém após novos deploys.
 
-# TESTE — jogos com saldo disponível de demonstração
+# Just Invest — jogos com saldo disponível de demonstração
 
 Revisão atual: Roleta continua usando pontos de fidelidade. Minas, Caixas misteriosas, Raspadinha, Cara ou coroa, Dados, Plinko e Memória utilizam **exclusivamente o saldo disponível simulado**. O saldo de depósito continua reservado para compras. Nenhum gateway, saque real, aposta monetária real ou pagamento externo está habilitado.
 
@@ -18,7 +18,7 @@ Teste `npm test` em ambiente de demonstração. Os testes usam simulação do ba
 
 ---
 
-# TESTE — central de oito jogos (revisão de demonstração)
+# Just Invest — central de oito jogos (revisão de demonstração)
 
 Esta revisão acrescenta Caixas misteriosas, Raspadinha, Cara ou coroa, Dados, Plinko e Memória sem substituir Roleta, Minas ou a lógica da loja. O painel Jogos permite configurar cada um separadamente.
 
@@ -28,7 +28,7 @@ Na instalação, inclua `arcade.js`, `public/arcade-rules.js`, `public/arcade-ui
 
 ---
 
-# TESTE — revisão completa: Roleta, Minas e duas carteiras
+# Just Invest — revisão completa: Roleta, Minas e duas carteiras
 
 **Ambiente de demonstração:** os saldos, depósitos, saques, compras, resgates e jogos são simulados. Não há transações Pix reais nem integração de gateway ativa. Use um PostgreSQL separado de teste; não use esta revisão para operar dinheiro real.
 
@@ -49,7 +49,7 @@ Na instalação, inclua `arcade.js`, `public/arcade-rules.js`, `public/arcade-ui
 
 ---
 
-# TESTE — BRL 3.1
+# Just Invest — BRL 3.1
 
 Versão de catálogo em reais. A interface não exibe créditos ou pontos e as operações de concessão e débito de pontos foram retiradas. Os registros existentes não são apagados nem convertidos em reais. O cartão do cliente lê o saldo histórico em centavos diretamente do banco anterior. Não é confirmação de disponibilidade bancária.
 

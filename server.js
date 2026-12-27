@@ -1,3 +1,4 @@
+const vip=require("./vip");
 const rivalry=require("./rivalry");
 const whatsapp=require("./whatsapp");
 const teamReferrals=require("./team-referrals");
@@ -100,9 +101,11 @@ async function init() {
     CREATE INDEX IF NOT EXISTS support_messages_unread_idx ON support_messages(conversation_id,sender_role) WHERE read_at IS NULL;
   `);
   await pool.query(`INSERT INTO site_settings(setting_key,setting_value) VALUES
-    ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
+    ('site_name','Just Invest'),('site_description','Sua plataforma de vendas'),
     ('support_email',''),('currency','BRL'),('display_usd_brl','5.42')
     ON CONFLICT(setting_key) DO NOTHING`);
+  // Migrate only the old default brand; preserve customer accounts and custom settings.
+  await pool.query("UPDATE site_settings SET setting_value='Just Invest' WHERE setting_key='site_name' AND UPPER(BTRIM(setting_value))='TESTE'");
   await whatsapp.installDefaults(pool);
   await store.init(pool);
   await demoWallet.init(pool);
@@ -110,6 +113,7 @@ async function init() {
   await rivalry.init(pool);
   await teamReferrals.init(pool);
   await promo.init(pool);
+  await vip.init(pool);
   await loyalty.init(pool);
   await mines.init(pool);
   await arcade.init(pool);
@@ -195,7 +199,7 @@ function startSession(req,res,user,status=200,extra={}) {
   });
 }
 
-app.get("/api/health", (req,res) => res.json({ok:true, app:"TESTE"}));
+app.get("/api/health", (req,res) => res.json({ok:true, app:"Just Invest"}));
 app.get("/api/site-config", asyncRoute(async(req,res)=>{
   const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email','display_usd_brl')");
   res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
@@ -277,11 +281,12 @@ const requireCustomer = (req,res,next) => req.session.user.role === "customer" ?
 demoWallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 payments.install({app,requireAuth,requireCustomer});
 announcement.install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute});
-store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL});
+store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL,vip});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
-commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals});
+commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals,vip});
 teamReferrals.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 rivalry.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+vip.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 whatsapp.install({app,pool,requireAuth,requireAdmin});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
@@ -374,4 +379,4 @@ app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:fa
 app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
-init().then(()=>app.listen(PORT,"0.0.0.0",()=>console.log(`TESTE rodando na porta ${PORT}`))).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
+init().then(()=>app.listen(PORT,"0.0.0.0",()=>console.log(`Just Invest rodando na porta ${PORT}`))).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});

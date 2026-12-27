@@ -1,4 +1,4 @@
-# TESTE — atualização completa
+# Just Invest — atualização completa
 Inclui o bônus de cadastro configurável, carteira Pix preparada para futura integração e aviso inicial editável pelo administrador, além das funções anteriores.
 
 ## Atualizar GitHub/Railway
