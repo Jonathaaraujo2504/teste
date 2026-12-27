@@ -12,9 +12,9 @@ async function buyRetail(id,button){
  const key=retailRequestKeys.get(keyId)||crypto.randomUUID();retailRequestKeys.set(keyId,key);
  retailBusy=true;if(button){button.disabled=true;button.textContent="Comprando…"};if($("#checkoutEditor"))$("#checkoutEditor").innerHTML="";
  try{
-  await api("/retail/orders",jsonOpts("POST",{product_id:id,expected_price_cents:price,request_id:key}));
+  const order=await api("/retail/orders",jsonOpts("POST",{product_id:id,expected_price_cents:price,request_id:key}));
   retailRequestKeys.delete(keyId);
-  if(user?.id===uid&&renderGeneration===gen){toast("Compra realizada! Produto ativo.");go("owned");if(typeof checkRivalUnlock==="function")checkRivalUnlock(uid)}
+  if(user?.id===uid&&renderGeneration===gen){go("owned");const unlock=()=>{if(typeof checkRivalUnlock==="function"&&user?.id===uid)checkRivalUnlock(uid)};if(typeof feedbackPurchase==="function"&&order?.status==="paid"){feedbackPurchase(order,p,unlock)}else{toast("Compra realizada! Produto ativo.");unlock()}}
  }catch(e){if(user?.id===uid&&renderGeneration===gen&&$("#checkoutEditor")){$("#checkoutEditor").innerHTML='<div class="panel edit-panel" role="alert">'+esc(e.message)+' <button class="btn" onclick="openWalletOperation(\'deposit\')">Depositar</button></div>';toast(e.message)}}
  finally{retailBusy=false;if(button?.isConnected){button.disabled=false;button.innerHTML="Comprar "+ico("cart")}}
 }

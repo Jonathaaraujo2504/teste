@@ -1,0 +1,6 @@
+/* Team themes reflect server-confirmed membership; no account changes here. */
+const teamThemeKeys=["nokia","samsung","apple"];
+function teamLogo(k){return teamThemeKeys.includes(k)?'<img class="team-logo team-logo--'+k+'" src="/team-'+k+'.svg" alt="" aria-hidden="true">':""}
+function teamHeroMarkup(){return '<div class="team-dashboard-art" aria-hidden="true">'+teamThemeKeys.map(k=>'<div class="team-hero-stage team-hero-'+k+'"><i class="team-orbit"></i><i class="team-orbit second"></i><div class="team-logo-glass">'+teamLogo(k)+'</div></div>').join("")+'</div>'}
+function clearTeamTheme(){delete document.body.dataset.loyaltyTeam;const el=document.querySelector("#teamBrandNotice");if(el)el.hidden=true;const badge=document.querySelector("#clientTeamIdentity");if(badge){badge.hidden=true;badge.replaceChildren()}}
+function applyTeamTheme(d){if(typeof user==="undefined"||user?.role!=="customer"||!teamThemeKeys.includes(d?.team))return;document.body.dataset.loyaltyTeam=d.team;const badge=document.querySelector("#clientTeamIdentity");if(badge){badge.innerHTML=teamLogo(d.team);badge.title=String(d.names?.[d.team]||d.team);badge.setAttribute("aria-label",badge.title);badge.hidden=false}const notice=document.querySelector("#teamBrandNotice");if(notice)notice.hidden=false}
