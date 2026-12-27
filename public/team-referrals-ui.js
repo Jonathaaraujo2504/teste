@@ -1,5 +1,5 @@
 /* Team dashboard. Financial figures are simulated and non-withdrawable. */
-const teamMoney=v=>brl(Number(v||0)/100);
+const teamMoney=v=>viewMoney(Number(v||0));
 const teamPercent=v=>Number(v||0)/100+"%";
 let teamLevel=1;
 function teamMarkup(d){

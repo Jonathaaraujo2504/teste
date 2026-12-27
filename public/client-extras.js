@@ -1,6 +1,59 @@
 /* Locale selection and WhatsApp navigation; admin settings remain in Portuguese. */
-let clientLocale="pt-BR";
-try{if(localStorage.getItem("teste-locale")==="en")clientLocale="en"}catch{}
+let clientLocale="en";
+try{if(localStorage.getItem("teste-locale")==="pt-BR")clientLocale="pt-BR"}catch{}
+let displayCurrency="USD";
+try{if(localStorage.getItem("teste-display-currency")==="BRL")displayCurrency="BRL"}catch{}
+function balancePresentation(cents,rate,currency,locale){
+ const number=Number(cents);
+ if(cents===null||cents===undefined||cents===""||!Number.isFinite(number))return null;
+ const brl=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(number/100);
+ const en=locale==="en",ex=Number(rate);
+ if(currency!=="USD")return {amount:brl,note:""};
+ if(!Number.isFinite(ex)||ex<0.01||ex>1000)return {amount:brl,note:en?"USD rate unavailable":"Cotação USD indisponível"};
+ const usd=new Intl.NumberFormat(en?"en-US":"pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}).format(number/100/ex);
+ const rateFormat=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:4}).format(ex);
+ return {amount:"≈ US$ "+usd,note:brl+" · US$ 1 = R$ "+rateFormat+" ("+(en?"fixed":"fixa")+")"};
+}
+function refreshBalanceDisplays(){
+ const currency=document.getElementById("displayCurrency");if(currency)currency.value=displayCurrency;
+ if(!document.body.classList.contains("client-mode"))return;
+ const rate=typeof siteConfig!=="undefined"?siteConfig.display_usd_brl:null;
+ document.querySelectorAll("[data-money-cents]").forEach(el=>{
+  const result=balancePresentation(el.dataset.moneyCents,rate,displayCurrency,clientLocale);
+  if(!result)return;
+  if(el.textContent!==result.amount)el.textContent=result.amount;
+  el.title=legacyMoney(Number(el.dataset.moneyCents));
+ });
+ const context=document.getElementById("displayCurrencyContext");
+ if(context){
+  const valid=Number.isFinite(Number(rate))&&Number(rate)>=0.01&&Number(rate)<=1000;
+  context.hidden=displayCurrency!=="USD";
+  const quote=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:4}).format(Number(rate));
+  const content=valid?(clientLocale==="en"?"Estimated USD · US$ 1 = R$ "+quote+" · purchases and Pix settled in BRL":"USD estimado · US$ 1 = R$ "+quote+" · compras e Pix em BRL"):(clientLocale==="en"?"USD rate unavailable · showing BRL":"Cotação USD indisponível · exibindo BRL");
+  if(context.textContent!==content)context.textContent=content;
+ }
+ document.querySelectorAll("[data-display-cents]").forEach(el=>{
+  const result=balancePresentation(el.dataset.displayCents,rate,displayCurrency,clientLocale);
+  if(!result)return;
+  if(el.textContent!==result.amount)el.textContent=result.amount;
+  let note=el.nextElementSibling;
+  if(!note?.classList.contains("currency-conversion-note")){note=document.createElement("small");note.className="currency-conversion-note";note.setAttribute("data-no-translate","");el.after(note)}
+  if(note.textContent!==result.note)note.textContent=result.note;
+  note.hidden=!result.note;
+ });
+}
+function setDisplayCurrency(value){
+ if(!["USD","BRL"].includes(value))return;
+ displayCurrency=value;try{localStorage.setItem("teste-display-currency",value)}catch{}refreshBalanceDisplays();
+}
+function setBalanceDisplay(el,cents){
+ if(cents===null||cents===undefined||cents===""||!Number.isFinite(Number(cents))){
+  delete el.dataset.displayCents;
+  if(el.nextElementSibling?.classList.contains("currency-conversion-note"))el.nextElementSibling.remove();
+  el.textContent="Indisponível";return;
+ }
+ el.dataset.displayCents=String(Number(cents));
+}
 const translations=new Map(Object.entries({
 "Início":"Home","Loja":"Shop","Meus produtos":"My products","Jogos":"Games","Carteira":"Wallet","Equipe":"Team","Perfil":"Profile","Painel ADM":"Admin panel","Abrir suporte":"Open support","Meu perfil":"My profile","Minha loja":"My shop","Minha loja.":"My shop.","Meu perfil.":"My profile.","Equipe.":"Team.","Minha rede":"My network","Visão geral":"Overview","Olá,":"Hello,",
 "Seus produtos, sua carteira e sua conta em uma nova experiência.":"Your products, wallet and account in a new experience.","Explorar loja":"Explore shop","Minha carteira":"My wallet","Ver movimentações ›":"View transactions ›","Saldo disponível":"Available balance","Saldo de depósito":"Deposit balance","Saldo interno · Pix ainda indisponível":"Internal balance · Pix unavailable","Não sacável · exclusivo para compras":"Non-withdrawable · purchases only","Sacar":"Withdraw","Depositar":"Deposit","Consultando…":"Loading…","Indisponível":"Unavailable","Produtos ativos":"Active products","Pedidos concluídos":"Completed orders","Explore a plataforma":"Explore the platform","Conheça nossos produtos":"Explore our products","Conheça os jogos da plataforma":"Explore the platform games","Acesso rápido":"Quick access","Resgatar cupom":"Redeem coupon","Suporte":"Support","Últimas compras":"Recent purchases","Ver todas ›":"View all ›","Nenhuma compra ainda.":"No purchases yet.","Carregando…":"Loading…","Tentar novamente":"Try again","Meus pedidos":"My orders","Histórico de compras":"Purchase history","Consultar cupom":"Redeem a coupon","Participação diária":"Daily participation","Roleta, Minas e Crash":"Wheel, Mines and Crash","Convites e indicações":"Invites and referrals","Minha conta":"My account","Editar perfil":"Edit profile","Dados pessoais":"Personal details","Nome, sobrenome e telefone":"First name, last name and phone","Saldos e movimentações":"Balances and transactions","Histórico anterior":"Previous records","Valores e registros antigos":"Past values and records","Segurança":"Security","Alterar senha":"Change password","Ajuda e suporte":"Help and support","Chat de suporte":"Support chat","Fale com nossa equipe de atendimento":"Talk to our support team","Sair da conta":"Sign out","Nome":"First name","Sobrenome":"Last name","Telefone":"Phone","E-mail":"Email","Senha atual":"Current password","Nova senha":"New password","Salvar":"Save","Salvar alterações":"Save changes","Cancelar":"Cancel",
@@ -12,8 +65,53 @@ const translations=new Map(Object.entries({
 for(const [pt,en] of Object.entries({
 "Cupom inválido, inativo ou vencido.":"Coupon invalid, inactive or expired.","Cupom já utilizado ou limite atingido.":"Coupon already used or redemption limit reached.","Escolha seu jogo":"Choose your game","Partidas de demonstração.":"Demonstration games.","JOGOS":"GAMES","← Jogos":"← Games","Roleta de prêmios":"Prize wheel","Seus pontos":"Your points","Girar":"Spin","Girando…":"Spinning…","Sem prêmio":"No prize","SEM PRÊMIO":"NO PRIZE","Pontos de fidelidade":"Loyalty points","Saldo na carteira":"Wallet balance","Saque via Pix":"Pix withdrawal","Depósito via Pix":"Pix deposit","Informe o valor e a chave de destino.":"Enter the amount and destination key.","Adicione saldo à sua carteira de depósito.":"Add funds to your deposit wallet.","Valor do saque":"Withdrawal amount","Valor do depósito":"Deposit amount","Valor mínimo: R$ 1,00":"Minimum amount: R$ 1.00","Tipo de chave Pix":"Pix key type","Valor solicitado":"Requested amount","Valor do Pix":"Pix amount","Gerar QR Code Pix":"Generate Pix QR code","Confira os dados antes de continuar.":"Check the details before continuing.","Como funciona o saque":"How withdrawals work","Acompanhe cada etapa da solicitação.":"Follow each step of your request.","Informe os dados":"Enter your details","Valor e chave Pix da conta de destino.":"Amount and Pix key of the destination account.","Análise administrativa":"Administrative review","Registros anteriores de depósitos e saques":"Previous deposit and withdrawal records","Registros históricos. Não representam transferências Pix confirmadas.":"Historical records. They do not represent confirmed Pix transfers.","Estado registrado":"Recorded status","Tipo":"Type","Saque":"Withdrawal","QR Code Pix":"Pix QR code","Código Pix copiado.":"Pix code copied.","Selecione e copie o código.":"Select and copy the code.","Consultar histórico anterior":"View previous records","Histórico em reais":"History in BRL","Pago com saldo da loja":"Paid with shop balance","Valor da compra":"Purchase amount","Ver meus produtos":"View my products","Validade até":"Valid until","Recompensa por dia":"Reward per day","Histórico do ciclo":"Cycle history","Nenhuma participação neste ciclo.":"No participation in this cycle.","O ciclo terminou.":"The cycle has ended.","Horário de Brasília (America/Sao_Paulo).":"Brasília time (America/Sao_Paulo)."
 }))translations.set(pt,en);
+for(const [pt,en] of Object.entries({"Loja TESTE":"TESTE Shop","Explore o catálogo de produtos":"Browse the product catalog","Consulte suas compras":"View your purchases","Categorias":"Categories","Sem imagem":"No image","Resgate de teste / dia":"Test redemption / day","Sem pontos de fidelidade":"No loyalty points","Sem categoria":"Uncategorized","Saldo de depósito para compras":"Deposit balance for purchases","Produtos":"Products"}))translations.set(pt,en);
+for(const [pt,en] of Object.entries({
+ "Sua plataforma de vendas":"Your sales platform","Controle":"Manage","tudo em":"everything in","um lugar.":"one place.",
+ "Seu perfil, pedidos, carteira e atendimento sempre à mão.":"Your profile, orders, wallet and support at your fingertips.",
+ "Descubra":"Discover","novos":"new","produtos.":"products.","Explore o catálogo e acompanhe seus pedidos em uma só plataforma.":"Browse the catalog and track your orders in one place.",
+ "Sua conta":"Your account","sempre":"always","com você.":"with you.","Acompanhe suas movimentações e encontre ajuda quando precisar.":"Track your transactions and get help when you need it.",
+ "Bem-vindo de volta!":"Welcome back!","Entre para acessar sua conta.":"Sign in to access your account.","Crie sua conta":"Create your account","Preencha seus dados para começar.":"Enter your details to get started.",
+ "Entrar":"Sign in","Criar conta":"Sign up","Criar minha conta":"Create my account","Senha":"Password","Seu nome":"Your name","Mínimo de 8 caracteres":"At least 8 characters","Código de indicação (opcional)":"Referral code (optional)","♧ Acesso de clientes e administradores":"♧ Customer and administrator access",
+ "E-mail ou senha incorretos.":"Incorrect email or password.","Ocorreu um erro.":"An error occurred.","Este e-mail já está cadastrado.":"This email is already registered.","Mostrar senha":"Show password","Ocultar senha":"Hide password","Pausar animação":"Pause animation","Retomar animação":"Resume animation","Próximo slide":"Next slide","Conheça a plataforma":"Explore the platform",
+ "Moeda de exibição":"Display currency","Idioma / Language":"Language / Idioma","Cotação fixa":"Fixed exchange rate","Cotação indisponível":"Exchange rate unavailable","Conversão estimada":"Estimated conversion","Operações em BRL":"Transactions in BRL","Produtos.":"Products.","Português":"Português","English":"English","Minha conta":"My account",
+ "Saldo disponível de teste":"Available test balance","Disponível no saldo:":"Available balance:","Tipo de operação":"Operation type","Confirmação da transferência":"Transfer confirmation","A solicitação deverá ser analisada antes do envio.":"The request must be reviewed before sending.","O estado será atualizado após confirmação do pagamento.":"The status will update after payment confirmation.",
+ "Sem imagem":"No image","Compra realizada! Produto ativo.":"Purchase completed! Product active.","Comprando…":"Purchasing…","Alterar senha":"Change password"
+}))translations.set(pt,en);
+for(const [pt,en] of Object.entries({
+ "À meia-noite de Brasília, o cronômetro libera o botão Resgatar. Após resgatar, começa a próxima contagem.":"At midnight Brasília time, the Redeem button becomes available. Redeem to start the next countdown.",
+ "Resgate manual · Brasília":"Manual redemption · Brasília","Resgate no saldo disponível (teste)":"Redeem to available balance (test)","Nenhum produto comprado.":"No purchased products.","Nenhuma solicitação.":"No requests.","Chave aleatória":"Random key","Pendente":"Pending","Aprovado":"Approved","Negado":"Denied","Carteira":"Wallet","Faça login para continuar.":"Sign in to continue.","Não foi possível iniciar sessão.":"Could not start your session.","Não foi possível salvar a sessão. Tente novamente.":"Could not save your session. Try again.",
+ "Acesso restrito.":"Access restricted.","Configurações":"Settings","Histórico em reais":"History in BRL","Consulta indisponível":"Unavailable","Registro anterior · somente consulta":"Previous record · view only","Registros anteriores · somente consulta":"Previous records · view only","Produtos ativos":"Active products","Meus pedidos.":"My orders.","Conta":"Account"
+}))translations.set(pt,en);
+for(const [pt,en] of Object.entries({
+ "Saldo interno · Pagamentos ainda indisponíveis":"Internal balance · payments unavailable",
+ "Registros históricos. Não representam transferências reais confirmadas.":"Historical records. They do not represent confirmed real transfers.",
+ "Depósitos e retiradas via Pix ou USDT.":"Deposits and withdrawals via Pix or USDT.",
+ "Serviço de pagamentos":"Payment service","Método de pagamento":"Payment method",
+ "Real brasileiro · BRL":"Brazilian real · BRL","Tether · criptomoeda":"Tether · cryptocurrency",
+ "Saque via USDT":"USDT withdrawal","Depósito via USDT":"USDT deposit",
+ "Envio para uma carteira externa.":"Transfer to an external wallet.","Recebimento pela rede selecionada.":"Receive through the selected network.",
+ "Aguardando integração USDT":"Awaiting USDT integration",
+ "Valor do saque (USDT)":"Withdrawal amount (USDT)","Valor do depósito (USDT)":"Deposit amount (USDT)",
+ "Rede de transferência":"Transfer network","Disponível após integração":"Available after integration",
+ "As redes compatíveis serão fornecidas pelo gateway.":"Supported networks will be provided by the gateway.",
+ "Endereço da carteira de destino":"Destination wallet address","Valor na carteira (BRL)":"Wallet amount (BRL)",
+ "Conversão, limites e taxas dependem da cotação do gateway.":"Conversion, limits and fees depend on the gateway quote.",
+ "Solicitar saque USDT":"Request USDT withdrawal","Gerar endereço USDT":"Generate USDT address",
+ "Gateway USDT aguardando ativação. Nenhum endereço de recebimento ou saque está disponível.":"USDT gateway awaiting activation. No receiving or withdrawal address is available.",
+ "Como funciona o saque USDT":"How USDT withdrawals work","Rede e endereço":"Network and address",
+ "Confira a rede e o endereço da carteira de destino.":"Verify the network and destination wallet address.",
+ "O estado será atualizado após confirmação do provedor.":"Status will update after the provider confirms the transfer.",
+ "Origem":"Source","O saldo de depósito é exclusivo para compras.":"Deposit balance is for purchases only.","Nenhum saque solicitado":"No withdrawal requested",
+ "Receber USDT":"Receive USDT","O endereço e a rede serão apresentados somente após a criação pelo gateway.":"The address and network will only appear after the gateway creates them.",
+ "Indisponível até a integração":"Unavailable until integration","Endereço de depósito":"Deposit address","Nenhum endereço gerado":"No address generated",
+ "Destino do crédito":"Credit destination","Crédito após confirmação do pagamento.":"Credited after payment confirmation.",
+ "Confira a rede antes de transferir.":"Verify the network before transferring.",
+ "Não envie USDT para uma rede diferente da indicada pelo gateway. Não envie valores enquanto o serviço estiver desativado.":"Do not send USDT to a network other than the one specified by the gateway. Do not send funds while the service is disabled.",
+ "USDT indisponível. Aguarde a ativação do gateway e das redes de transferência.":"USDT is unavailable. Wait for the gateway and transfer networks to be activated."
+}))translations.set(pt,en);
 const englishPatterns=[
- [/^Nível (\d)(.*)$/,"Level $1$2"],[/^Membros do nível (\d)$/,"Level $1 members"],[/^Olá, (.+)$/,"Hello, $1"],[/^Desde (.+)$/,"Since $1"],[/^Cupom resgatado! (.+)$/,"Coupon redeemed! $1"],[/^(\d+) dias?$/,"$1 days"],[/^(\d+) de (\d+) dias$/,"$1 of $2 days"],[/^(\d+) solicitações$/,"$1 requests"],[/^Resgate de teste:$/,"Test redemption:"],[/^ por dia$/," per day"],[/^Pedido #(.+)$/,"Order #$1"],[/^Produtos · Pedido #(.+)$/,"Products · Order #$1"],[/^\+ (\d+) pontos de fidelidade na compra confirmada$/,"+ $1 loyalty points on confirmed purchase"]
+ [/^Disponível no saldo: (.+)$/,"Available balance: $1"],[/^Bem-vindo! Você recebeu (.+) de bônus de cadastro\.$/,"Welcome! You received $1 as a signup bonus."],[/^Nível (\d)(.*)$/,"Level $1$2"],[/^Membros do nível (\d)$/,"Level $1 members"],[/^Olá, (.+)$/,"Hello, $1"],[/^Desde (.+)$/,"Since $1"],[/^Cupom resgatado! (.+)$/,"Coupon redeemed! $1"],[/^(\d+) dias?$/,"$1 days"],[/^(\d+) de (\d+) dias$/,"$1 of $2 days"],[/^(\d+) solicitações$/,"$1 requests"],[/^Resgate de teste:$/,"Test redemption:"],[/^ por dia$/," per day"],[/^Pedido #(.+)$/,"Order #$1"],[/^Produtos · Pedido #(.+)$/,"Products · Order #$1"],[/^\+ (\d+) pontos de fidelidade na compra confirmada$/,"+ $1 loyalty points on confirmed purchase"]
 ];
 function translateClientText(value){
  const s=String(value),trim=s.trim();if(!trim)return s;
@@ -23,7 +121,7 @@ function translateClientText(value){
 const originalText=new WeakMap(),originalAttrs=new WeakMap();
 function translateNode(node,toEnglish){
  if(node.nodeType===3){
-  if(node.parentElement?.closest("script,style,textarea,input,[data-no-translate],.notice-body h2,.notice-body p,.chat-message,.shop-card-main h3,.profile-hero-info h2,.team-member-main strong"))return;
+  if(node.parentElement?.closest("script,style,textarea,input,[data-no-translate],.notice-body h2,.notice-body p,.chat-message,.shop-card-main h3,.catalog-card-body h3,.catalog-description,.catalog-category,.profile-hero-info h2,.team-member-main strong"))return;
   const cached=originalText.get(node);
   if(!toEnglish){if(cached&&node.nodeValue===cached.en)node.nodeValue=cached.pt;return}
   if(cached&&node.nodeValue===cached.en)return;
@@ -41,14 +139,17 @@ function translateNode(node,toEnglish){
  }
 }
 function applyClientLanguage(){
- const customer=!!document.body.classList.contains("client-mode"),eng=customer&&clientLocale==="en";
+ const customer=!!document.body.classList.contains("client-mode"),auth=!document.getElementById("auth")?.classList.contains("hidden"),eng=(customer||auth)&&clientLocale==="en";
  document.documentElement.lang=eng?"en":"pt-BR";
- for(const e of document.querySelectorAll(".client-header,.client-dock,#content,#whatsappFloat,#toast,.notice-dialog"))translateNode(e,eng);
+ const brand=typeof siteConfig!=="undefined"&&siteConfig.site_name?siteConfig.site_name:"TESTE";document.title=brand+(eng?" — Shop":" — Loja");
+ for(const e of document.querySelectorAll(".client-header,.client-dock,#content,#whatsappFloat,#toast,.notice-dialog,#auth"))translateNode(e,eng);
  const flag=document.getElementById("languageFlag"),short=document.getElementById("languageShort");if(flag&&flag.textContent!==(clientLocale==="en"?"🇺🇸":"🇧🇷"))flag.textContent=clientLocale==="en"?"🇺🇸":"🇧🇷";if(short&&short.textContent!==(clientLocale==="en"?"EN":"PT"))short.textContent=clientLocale==="en"?"EN":"PT";
  document.querySelectorAll("[data-language]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.language===clientLocale?"true":"false"));
+ const authLang=document.getElementById("authLanguage");if(authLang)authLang.value=clientLocale;
 }
 let langScheduled=false;
-function scheduleClientLanguage(){if(langScheduled)return;langScheduled=true;queueMicrotask(()=>{langScheduled=false;applyClientLanguage()})}
+function scheduleClientLanguage(){if(langScheduled)return;langScheduled=true;queueMicrotask(()=>{langScheduled=false;applyClientLanguage();refreshBalanceDisplays()})}
+function setClientLocale(value){if(!["en","pt-BR"].includes(value))return;clientLocale=value;try{localStorage.setItem("teste-locale",value)}catch{}closeExtras();applyClientLanguage();if(typeof refreshBalanceDisplays==="function")refreshBalanceDisplays()}
 function closeExtras(){for(const [menu,button] of [["languageMenu","languageButton"],["whatsappMenu","whatsappButton"]]){const e=document.getElementById(menu);if(e)e.hidden=true;document.getElementById(button)?.setAttribute("aria-expanded","false")}}
 function safeWhatsAppLink(value,kind){
  try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash)return null;
@@ -75,12 +176,14 @@ async function renderWhatsAppAdmin(c,t){
  }catch(e){if(t===renderGeneration)c.innerHTML=blank(esc(e.message))}
 }
 document.addEventListener("DOMContentLoaded",()=>{
+ const authLang=document.getElementById("authLanguage");if(authLang)authLang.onchange=()=>setClientLocale(authLang.value);
+ const currency=document.getElementById("displayCurrency");if(currency)currency.onchange=()=>setDisplayCurrency(currency.value);
  const lang=document.getElementById("languageButton"),lm=document.getElementById("languageMenu"),wa=document.getElementById("whatsappButton"),wm=document.getElementById("whatsappMenu");
  if(lang)lang.onclick=()=>{const open=lm.hidden;closeExtras();lm.hidden=!open;lang.setAttribute("aria-expanded",String(open))};
  if(wa)wa.onclick=()=>{const open=wm.hidden;closeExtras();if(wm.children.length===1){wm.firstElementChild.click();return}wm.hidden=!open;wa.setAttribute("aria-expanded",String(open))};
- document.querySelectorAll("[data-language]").forEach(b=>b.onclick=()=>{clientLocale=b.dataset.language;try{localStorage.setItem("teste-locale",clientLocale)}catch{}closeExtras();applyClientLanguage()});
+ document.querySelectorAll("[data-language]").forEach(b=>b.onclick=()=>setClientLocale(b.dataset.language));
  document.addEventListener("click",e=>{if(!e.target.closest("#languageSwitch,#whatsappFloat"))closeExtras()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExtras()});
- const obs=new MutationObserver(records=>{if(records.some(r=>{const el=r.target.nodeType===3?r.target.parentElement:r.target;return el?.closest(".client-header,.client-dock,#content,#toast,#whatsappFloat,.notice-dialog")||[...r.addedNodes].some(n=>n.nodeType===1&&n.matches(".notice-dialog"))}))scheduleClientLanguage()});
+ const obs=new MutationObserver(records=>{if(records.some(r=>{const el=r.target.nodeType===3?r.target.parentElement:r.target;return el?.closest(".client-header,.client-dock,#content,#toast,#whatsappFloat,.notice-dialog,#auth")||[...r.addedNodes].some(n=>n.nodeType===1&&n.matches(".notice-dialog"))}))scheduleClientLanguage()});
  obs.observe(document.body,{subtree:true,childList:true,characterData:true});scheduleClientLanguage();
 });

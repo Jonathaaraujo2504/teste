@@ -20,16 +20,16 @@ async function buyRetail(id,button){
 }
 function retailCard(o){
  const paid=o.status==="paid";
- return `<article class="shop-order-card"><div class="shop-card-main"><span class="shop-product-icon">${ico("orders")}</span><div><span class="shop-chip">${retailStatus(o.access_status||o.status)}</span><h3>${esc(o.product_name)}</h3><span class="shop-muted">Compra #${esc(o.id)} · ${dateTime(o.created_at)}</span></div></div><div class="shop-order-info"><div><small>Valor da compra</small><strong>${cash(o.total_cents)}</strong>${Number(o.wallet_paid_cents)>0?"<small>Pago com saldo da loja</small>":""}${paid?`<small>Validade até</small><strong>${dateTime(o.expires_at)}</strong>`:""}</div>${o.access_status==="active"?timer({...o,created_at:o.paid_at}):""}</div>${paid?'<button class="btn" onclick="go(\'owned\')">Ver meus produtos</button>':'<small>Registro anterior · somente consulta</small>'}</article>`;
+ return `<article class="shop-order-card"><div class="shop-card-main"><span class="shop-product-icon">${ico("orders")}</span><div><span class="shop-chip">${retailStatus(o.access_status||o.status)}</span><h3>${esc(o.product_name)}</h3><span class="shop-muted">Compra #${esc(o.id)} · ${dateTime(o.created_at)}</span></div></div><div class="shop-order-info"><div><small>Valor da compra</small><strong>${viewMoney(o.total_cents)}</strong>${Number(o.wallet_paid_cents)>0?"<small>Pago com saldo da loja</small>":""}${paid?`<small>Validade até</small><strong>${dateTime(o.expires_at)}</strong>`:""}</div>${o.access_status==="active"?timer({...o,created_at:o.paid_at}):""}</div>${paid?'<button class="btn" onclick="go(\'owned\')">Ver meus produtos</button>':'<small>Registro anterior · somente consulta</small>'}</article>`;
 }
 async function renderRetailOrders(c,token){
  const same=()=>page==="orders"&&token===renderGeneration;c.innerHTML=blank("Carregando…");
  try{const [rows,old]=await Promise.all([api("/retail/orders"),api("/orders")]);if(!same())return;retailOrderRows=rows.filter(o=>o.status==="paid");
  const historical=rows.filter(o=>o.status!=="paid");
  if(user.role==="admin"){
- c.innerHTML=head("Compras","Compras concluídas automaticamente com o saldo da loja.")+`<div class="panel">${retailOrderRows.length?table(["Compra","Cliente","Produto","Total","Status","Data"],retailOrderRows.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),cash(o.total_cents),retailStatus(o.access_status),dateTime(o.paid_at)])):"Nenhuma compra concluída."}</div>`+archiveSection("Registros antigos · somente consulta",historical,["Pedido","Cliente","Produto","Valor","Estado"],o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),cash(o.total_cents),retailStatus(o.status)])+`<div class="panel archive-section"><h3>Registros anteriores</h3>${old.length?table(["Pedido","Cliente","Produto","Validade"],old.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),dateTime(o.expires_at)])):"Nenhum registro."}<p><button class="btn" onclick="go('archive')">Consultar histórico anterior</button></p></div>`;
+ c.innerHTML=head("Compras","Compras concluídas automaticamente com o saldo da loja.")+`<div class="panel">${retailOrderRows.length?table(["Compra","Cliente","Produto","Total","Status","Data"],retailOrderRows.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),viewMoney(o.total_cents),retailStatus(o.access_status),dateTime(o.paid_at)])):"Nenhuma compra concluída."}</div>`+archiveSection("Registros antigos · somente consulta",historical,["Pedido","Cliente","Produto","Valor","Estado"],o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),viewMoney(o.total_cents),retailStatus(o.status)])+`<div class="panel archive-section"><h3>Registros anteriores</h3>${old.length?table(["Pedido","Cliente","Produto","Validade"],old.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),dateTime(o.expires_at)])):"Nenhum registro."}<p><button class="btn" onclick="go('archive')">Consultar histórico anterior</button></p></div>`;
  }else{
- c.innerHTML=head("Histórico de compras","Compras concluídas e registros anteriores.")+`<div class="shop-tabs" id="retailTabs">${["Todos","Ativos","Encerrados"].map((x,i)=>`<button data-index="${i}" onclick="paintRetailOrders(${i})">${x}</button>`).join("")}</div><div class="shop-grid" id="retailList"></div><section class="account-group"><h2>Registros anteriores · somente consulta</h2>${historical.length?historical.map(retailCard).join(""):""}${old.length?old.map(orderCard).join(""):blank("Nenhum registro anterior.")}<button class="btn" onclick="go('archive')">Histórico em reais</button></section>`;paintRetailOrders(0)}
+ c.innerHTML=head("Histórico de compras","Compras concluídas e registros anteriores.")+`<div class="shop-tabs" id="retailTabs">${["Todos","Ativos","Encerrados"].map((x,i)=>`<button data-index="${i}" onclick="paintRetailOrders(${i})">${x}</button>`).join("")}</div><div class="shop-grid" id="retailList"></div><section class="account-group"><h2>Registros anteriores · somente consulta</h2>${historical.length?historical.map(retailCard).join(""):""}${old.length?old.map(orderCard).join(""):blank("Nenhum registro anterior.")}<button class="btn" onclick="go('archive')">Histórico anterior</button></section>`;paintRetailOrders(0)}
  }catch(e){if(same())c.innerHTML=blank(esc(e.message))}
 }
 function paintRetailOrders(i){const filter=[null,"active","ended"][i];$("#retailList").innerHTML=retailOrderRows.filter(o=>!filter||o.access_status===filter).map(retailCard).join("")||blank("Nenhuma compra nesta situação.");$$("#retailTabs button").forEach((b,j)=>b.classList.toggle("selected",i===j));stopStoreClock();updateTimers();shopClock=setInterval(updateTimers,1000)}
@@ -43,7 +43,7 @@ async function renderRetailCheckin(c,requested,token){const admin=requested==="a
   const reason=checkinReason(x,used);
   c.innerHTML=head("Check-in diário","Horário de Brasília · "+x.opens+" às "+x.closes)+`
   <div class="wallet-card attendance"><div class="wallet-top">Recompensa por dia</div>
-  <strong class="wallet-value">${cash(x.reward_cents||0)}</strong>
+  <strong class="wallet-value">${viewMoney(x.reward_cents||0)}</strong>
   <p>${d.rows.length} de ${x.days} presenças · Início em ${esc(x.start_date.split("-").reverse().join("/"))}</p>
   <div class="wallet-actions"><button ${reason?"disabled":""} onclick="claimRetailCheckin(this)">${esc(reason||"Fazer check-in")}</button></div></div>
   <section class="panel archive-section"><h3>Histórico do ciclo</h3>${d.rows.length?table(["Data"],d.rows.map(r=>[esc(r.day.split("-").reverse().join("/"))])):"Nenhuma participação neste ciclo."}</section>`;
@@ -67,7 +67,7 @@ async function claimRetailCheckin(button){
  button.disabled=true;button.dataset.busy="1";
  try{
   const r=await api("/retail/checkin/me",jsonOpts("POST",{}));
-  if(t===renderGeneration)toast("Check-in registrado!"+(r.reward_cents?" + "+cash(r.reward_cents):""));
+  if(t===renderGeneration)toast("Check-in registrado!"+(r.reward_cents?" + "+viewMoneyText(r.reward_cents):""));
  }catch(e){if(t===renderGeneration)toast(e.message)}
  finally{if(t===renderGeneration)go("checkin")}
 }
