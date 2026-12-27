@@ -3,10 +3,12 @@ assert.equal(c.cents("1,29"),129);assert.equal(c.cents("122.00"),12200);assert.t
 assert.deepEqual(c.couponInput({code:"abc-1",discount:"1.50",max_uses:"2",valid_until:"2027-01-30",active:true}),["ABC-1",150,2,"2027-01-30",true]);
 assert.throws(()=>c.couponInput({code:"bad",discount:"0",max_uses:1,valid_until:"2027-01-30"}));
 const routes=new Map(),app={};for(const m of ["get","post","put"])app[m]=(path,...h)=>routes.set(m+":"+path,h);
-const auth=()=>{},admin=()=>{},customer=()=>{};let rewardBalance=20000,purchaseBalance=20000;let resultOrder=null,stock=4,loyaltyPoints=0,claims=0,previousNote=null,eligible=0,claimed=0;
+const auth=()=>{},admin=()=>{},customer=()=>{};let rewardBalance=20000,purchaseBalance=20000;let resultOrder=null,stock=4,loyaltyPoints=0,claims=0,previousNote=null,eligible=0,claimed=0,transactionSnapshot=null,failInsert=false;
 const rows=r=>({rows:r,rowCount:r.length});
 async function query(sql,args=[]){
- if(/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql))return rows([]);
+ if(sql==="BEGIN"){transactionSnapshot={rewardBalance,purchaseBalance,resultOrder,stock,loyaltyPoints};return rows([])}
+ if(sql==="COMMIT"){transactionSnapshot=null;return rows([])}
+ if(sql==="ROLLBACK"){if(transactionSnapshot){({rewardBalance,purchaseBalance,resultOrder,stock,loyaltyPoints}=transactionSnapshot);transactionSnapshot=null}return rows([])}
  if(sql.startsWith("SELECT id FROM users WHERE")||sql.startsWith("SELECT id,loyalty_team FROM users WHERE"))return rows([{id:2,loyalty_team:"nokia"}]);
  if(sql.startsWith("SELECT * FROM retail_orders WHERE user_id="))return rows(resultOrder&&resultOrder.request_id===args[1]?[resultOrder]:[]);
  if(sql.startsWith("UPDATE retail_orders o SET claimed_days=")){
@@ -19,7 +21,12 @@ async function query(sql,args=[]){
  if(sql.startsWith("SELECT * FROM loyalty_coupons"))return rows([]);
  if(sql.startsWith("SELECT * FROM retail_coupons"))return rows([{id:6,max_uses:1,discount_cents:129}]);
  if(sql.startsWith("SELECT COUNT(*) AS n,COUNT(*)"))return rows([{n:resultOrder?1:0,personal:0}]);
- if(sql.includes("INSERT INTO retail_orders")){assert.match(sql,/'paid',NOW\(\)/);resultOrder={id:1,user_id:args[0],product_id:args[1],total_cents:args[6],wallet_paid_cents:args[6],discount_cents:0,status:"paid",request_id:args[7],game_points:args[8],daily_cents:args[9]};return rows([resultOrder])}
+ if(sql.includes("INSERT INTO retail_orders")){assert.match(sql,/'paid',NOW\(\)/);
+  // PostgreSQL 42P08: both usages of duration parameter must be explicit integers.
+  assert.match(sql,/VALUES\(\$1,\$2,\$3,\$4,\$5,\$6::integer,/);
+  assert.match(sql,/NOW\(\)\+\(\$6::integer \* INTERVAL '24 hours'\)/);
+  if(failInsert)throw Object.assign(new Error("simulated SQL failure"),{code:"42P08"});
+  resultOrder={id:1,user_id:args[0],product_id:args[1],total_cents:args[6],wallet_paid_cents:args[6],discount_cents:0,status:"paid",request_id:args[7],game_points:args[8],daily_cents:args[9]};return rows([resultOrder])}
  if(sql.startsWith("INSERT INTO loyalty_wallets"))return rows([]);
  if(sql.startsWith("SELECT points FROM loyalty_wallets"))return rows([{points:loyaltyPoints}]);
  if(sql.startsWith("INSERT INTO loyalty_entries"))return rows([{id:1}]);
@@ -51,6 +58,10 @@ const call=(m,p,body={},params={},actor=2)=>new Promise((resolve,reject)=>{let c
  const body={product_id:3,expected_price_cents:12200,request_id:"12345678-1234-1234-1234-123456789012"};
  let out=await call("post","/api/retail/orders",{...body,coupon:"abc"});assert.equal(out.code,400);assert.equal(stock,4);
  out=await call("post","/api/retail/orders",{...body,expected_price_cents:10000});assert.equal(out.code,409);assert.equal(rewardBalance,20000);
+ failInsert=true;
+ await assert.rejects(call("post","/api/retail/orders",body),{code:"42P08"});
+ assert.equal(stock,4);assert.equal(purchaseBalance,20000);assert.equal(rewardBalance,20000);assert.equal(loyaltyPoints,0);assert.equal(resultOrder,null);
+ failInsert=false;
  out=await call("post","/api/retail/orders",body);assert.equal(out.code,201);assert.equal(out.body.daily_cents,350);assert.equal(out.body.total_cents,12200);assert.equal(out.body.wallet_paid_cents,12200);assert.equal(out.body.discount_cents,0);assert.equal(out.body.status,"paid");assert.equal(stock,3);assert.equal(loyaltyPoints,3);assert.equal(purchaseBalance,7800);assert.equal(rewardBalance,20000);
  out=await call("post","/api/retail/orders",body);assert.equal(out.body.id,1);assert.equal(stock,3);assert.equal(loyaltyPoints,3);assert.equal(purchaseBalance,7800);assert.equal(rewardBalance,20000);
  out=await call("post","/api/retail/orders",{...body,product_id:4});assert.equal(out.code,409);
