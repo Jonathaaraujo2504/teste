@@ -7,7 +7,7 @@ const auth=()=>{},admin=()=>{},customer=()=>{};let rewardBalance=20000,purchaseB
 const rows=r=>({rows:r,rowCount:r.length});
 async function query(sql,args=[]){
  if(/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql))return rows([]);
- if(sql.startsWith("SELECT id FROM users WHERE"))return rows([{id:2}]);
+ if(sql.startsWith("SELECT id FROM users WHERE")||sql.startsWith("SELECT id,loyalty_team FROM users WHERE"))return rows([{id:2,loyalty_team:"nokia"}]);
  if(sql.startsWith("SELECT * FROM retail_orders WHERE user_id="))return rows(resultOrder&&resultOrder.request_id===args[1]?[resultOrder]:[]);
  if(sql.startsWith("UPDATE retail_orders o SET claimed_days=")){
   assert.match(sql,/o.user_id=\$2/);assert.match(sql,/v.eligible_days>o.claimed_days/);

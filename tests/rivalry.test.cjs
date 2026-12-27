@@ -1,0 +1,7 @@
+const assert=require("node:assert/strict"),r=require("../rivalry"),fs=require("fs");
+assert.deepEqual(r.percentages(500,1000),[33,67]);assert.deepEqual(r.percentages(0,0),[50,50]);assert.deepEqual(r.percentages(0,5),[0,100]);assert.equal(r.percentages(8,3).reduce((a,b)=>a+b),100);
+const handlers={},app={};for(const m of ["get","post","put"])app[m]=(p,...h)=>handlers[m+p]=h;
+const a=()=>{},d=()=>{},c=()=>{};let calls=[];
+r.install({app,pool:{query:async(sql)=>{calls.push(sql);if(sql.includes("rivalry_config"))return{rows:[{names:{nokia:"Nokia",samsung:"Samsung",apple:"Apple"},threshold_cents:10000,season:1}]};if(sql.includes("SELECT loyalty_team"))return {rows:[{loyalty_team:"nokia"}]};if(sql.includes("SUM(wallet_paid_cents)"))return{rows:[{total:9999}]};return{rows:[]}}},requireAuth:a,requireAdmin:d,requireCustomer:c});
+assert.equal(handlers["post/api/rivalry/choose"][1],c);assert.equal(handlers["post/api/admin/rivalry/award"][1],d);
+(async()=>{let body;await handlers["get/api/rivalry/me"].at(-1)({session:{user:{id:5}}},{json:x=>body=x},e=>{throw e});assert.equal(body.eligible,false);assert.equal(body.team,"nokia");assert.equal(body.score,undefined);assert.ok(!calls.some(s=>s.includes("GROUP BY team")));assert.ok(fs.readFileSync("store.js","utf8").includes("p.loyalty_team=(SELECT loyalty_team FROM users WHERE id=$1)"));console.log("PASS rivalry: percentages, initial team, no scoreboard sent to Nokia, admin-only awards and catalogue filter")})().catch(e=>{console.error(e);process.exit(1)});
