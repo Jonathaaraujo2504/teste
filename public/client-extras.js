@@ -149,7 +149,7 @@ function applyClientLanguage(){
 }
 let langScheduled=false;
 function scheduleClientLanguage(){if(langScheduled)return;langScheduled=true;queueMicrotask(()=>{langScheduled=false;applyClientLanguage();refreshBalanceDisplays()})}
-function setClientLocale(value){if(!["en","pt-BR"].includes(value))return;clientLocale=value;try{localStorage.setItem("teste-locale",value)}catch{}closeExtras();applyClientLanguage();if(typeof refreshBalanceDisplays==="function")refreshBalanceDisplays()}
+function setClientLocale(value){if(!["en","pt-BR"].includes(value))return;clientLocale=value;try{localStorage.setItem("teste-locale",value)}catch{}closeExtras();if(typeof rivalryState!=="undefined"&&rivalryState&&document.querySelector("#rivalrySlot"))document.querySelector("#rivalrySlot").innerHTML=rivalCard(rivalryState);applyClientLanguage();if(typeof refreshBalanceDisplays==="function")refreshBalanceDisplays()}
 function closeExtras(){for(const [menu,button] of [["languageMenu","languageButton"],["whatsappMenu","whatsappButton"]]){const e=document.getElementById(menu);if(e)e.hidden=true;document.getElementById(button)?.setAttribute("aria-expanded","false")}}
 function safeWhatsAppLink(value,kind){
  try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash)return null;
@@ -157,21 +157,45 @@ function safeWhatsAppLink(value,kind){
  if(kind==="group"&&u.hostname==="chat.whatsapp.com"&&/^\/[A-Za-z0-9_-]{10,64}\/?$/.test(u.pathname)&&!u.search)return u.href;
  }catch{}return null
 }
+for(const [pt,en] of Object.entries({"Canais oficiais da loja":"Official store channels","Link ainda não configurado":"Link not configured yet","Abrir chat de suporte":"Open support chat"}))translations.set(pt,en);
 let extrasGeneration=0;
-async function syncClientExtras(){
- const g=++extrasGeneration,f=document.getElementById("whatsappFloat");closeExtras();if(f)f.hidden=true;scheduleClientLanguage();
- if(!document.body.classList.contains("client-mode")||!f)return;
- try{const d=await api("/whatsapp");if(g!==extrasGeneration||!document.body.classList.contains("client-mode"))return;
- const support=safeWhatsAppLink(d.whatsapp_support,"support"),group=safeWhatsAppLink(d.whatsapp_group,"group"),m=document.getElementById("whatsappMenu");m.replaceChildren();
- for(const [url,label,desc] of [[support,"Suporte WhatsApp","Fale com a equipe"],[group,"Grupo WhatsApp","Participar do grupo"]]){
-  if(!url)continue;const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";const b=document.createElement("strong"),small=document.createElement("small");b.textContent=label;small.textContent=desc;a.append(b,small);a.onclick=closeExtras;m.append(a);
- }f.hidden=!m.children.length;scheduleClientLanguage();
- }catch{}
+function waElement(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e}
+function buildWhatsAppMenu(d={},state="ready"){
+ const m=document.getElementById("whatsappMenu");if(!m)return;
+ m.replaceChildren();
+ const header=waElement("div","wa-menu-header"),title=waElement("div","wa-menu-title");
+ const emblem=waElement("span","wa-menu-emblem","☎");emblem.setAttribute("aria-hidden","true");
+ title.append(waElement("strong","","WhatsApp"),waElement("small","","Canais oficiais da loja"));
+ const close=waElement("button","wa-menu-close","×");close.type="button";close.setAttribute("aria-label","Fechar");close.onclick=()=>{closeExtras();document.getElementById("whatsappButton")?.focus()};
+ header.append(emblem,title,close);m.append(header);
+ const content=waElement("div","wa-menu-channels");
+ for(const [kind,label,desc,icon] of [["support","Suporte WhatsApp","Fale com a equipe","☎"],["group","Grupo WhatsApp","Participar do grupo","♧"]]){
+  const url=state==="ready"?safeWhatsAppLink(d["whatsapp_"+kind],kind):null;
+  const item=waElement(url?"a":"div","wa-channel wa-channel-"+kind+(url?"":" wa-channel-disabled"));
+  if(url){item.href=url;item.target="_blank";item.rel="noopener noreferrer";item.onclick=closeExtras}
+  const symbol=waElement("span","wa-channel-icon",icon);symbol.setAttribute("aria-hidden","true");
+  const copy=waElement("span","wa-channel-copy");copy.append(waElement("strong","",label),waElement("small","",url?desc:state==="loading"?"Consultando…":state==="error"?"Consulta indisponível":"Link ainda não configurado"));
+  const action=waElement("span",url?"wa-channel-arrow":"wa-channel-status",url?"↗":"—");action.setAttribute("aria-hidden","true");
+  item.append(symbol,copy,action);content.append(item);
+ }
+ m.append(content);
+ const fallback=waElement("button","wa-menu-fallback","Abrir chat de suporte");fallback.type="button";fallback.onclick=()=>{closeExtras();go("support")};m.append(fallback);
+ if(state==="error"){const retry=waElement("button","wa-menu-retry","Tentar novamente");retry.type="button";retry.onclick=()=>syncClientExtras(true);m.append(retry)}
+ scheduleClientLanguage();
+}
+async function syncClientExtras(reopen=false){
+ const g=++extrasGeneration,f=document.getElementById("whatsappFloat");closeExtras();
+ if(!f)return;
+ const active=document.body.classList.contains("client-mode");f.hidden=!active;scheduleClientLanguage();if(!active)return;
+ buildWhatsAppMenu({},"loading");
+ if(reopen){document.getElementById("whatsappMenu").hidden=false;document.getElementById("whatsappButton").setAttribute("aria-expanded","true")}
+ try{const d=await api("/whatsapp");if(g!==extrasGeneration||!document.body.classList.contains("client-mode"))return;buildWhatsAppMenu(d)}
+ catch{if(g===extrasGeneration&&document.body.classList.contains("client-mode"))buildWhatsAppMenu({},"error")}
 }
 async function renderWhatsAppAdmin(c,t){
  c.innerHTML=blank("Carregando…");
  try{const d=await api("/admin/whatsapp");if(t!==renderGeneration)return;
- c.innerHTML=head("WhatsApp","Configure os links de atendimento e do grupo da loja.")+`<section class="panel wa-settings"><h3>Canais de contato</h3><form id="whatsappSettings"><div class="field"><label for="waSupport">Link 1 · Suporte</label><input id="waSupport" type="url" name="whatsapp_support" placeholder="https://wa.me/5511999999999" maxlength="1000" value="${esc(d.whatsapp_support||"")}"></div><div class="field"><label for="waGroup">Link 2 · Grupo do WhatsApp</label><input id="waGroup" type="url" name="whatsapp_group" placeholder="https://chat.whatsapp.com/..." maxlength="1000" value="${esc(d.whatsapp_group||"")}"></div><p>Deixe um campo vazio para ocultar aquele canal. O botão flutuante só aparece se pelo menos um link estiver configurado.</p><button class="primary" type="submit">Salvar links</button></form></section>`;
+ c.innerHTML=head("WhatsApp","Configure os links de atendimento e do grupo da loja.")+`<section class="panel wa-settings"><h3>Canais de contato</h3><form id="whatsappSettings"><div class="field"><label for="waSupport">Link 1 · Suporte</label><input id="waSupport" type="url" name="whatsapp_support" placeholder="https://wa.me/5511999999999" maxlength="1000" value="${esc(d.whatsapp_support||"")}"></div><div class="field"><label for="waGroup">Link 2 · Grupo do WhatsApp</label><input id="waGroup" type="url" name="whatsapp_group" placeholder="https://chat.whatsapp.com/..." maxlength="1000" value="${esc(d.whatsapp_group||"")}"></div><p>O botão flutuante permanece visível na área do cliente. Canais sem link ficam indisponíveis e o chat de suporte interno continua acessível.</p><button class="primary" type="submit">Salvar links</button></form></section>`;
  submitLocked($("#whatsappSettings"),async b=>{await api("/admin/whatsapp",jsonOpts("PUT",b));toast("Links do WhatsApp salvos.")});
  }catch(e){if(t===renderGeneration)c.innerHTML=blank(esc(e.message))}
 }
@@ -180,7 +204,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const currency=document.getElementById("displayCurrency");if(currency)currency.onchange=()=>setDisplayCurrency(currency.value);
  const lang=document.getElementById("languageButton"),lm=document.getElementById("languageMenu"),wa=document.getElementById("whatsappButton"),wm=document.getElementById("whatsappMenu");
  if(lang)lang.onclick=()=>{const open=lm.hidden;closeExtras();lm.hidden=!open;lang.setAttribute("aria-expanded",String(open))};
- if(wa)wa.onclick=()=>{const open=wm.hidden;closeExtras();if(wm.children.length===1){wm.firstElementChild.click();return}wm.hidden=!open;wa.setAttribute("aria-expanded",String(open))};
+ if(wa)wa.onclick=()=>{const open=wm.hidden;closeExtras();wm.hidden=!open;wa.setAttribute("aria-expanded",String(open))};
  document.querySelectorAll("[data-language]").forEach(b=>b.onclick=()=>setClientLocale(b.dataset.language));
  document.addEventListener("click",e=>{if(!e.target.closest("#languageSwitch,#whatsappFloat"))closeExtras()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeExtras()});

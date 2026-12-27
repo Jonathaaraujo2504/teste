@@ -14,7 +14,7 @@ async function buyRetail(id,button){
  try{
   await api("/retail/orders",jsonOpts("POST",{product_id:id,expected_price_cents:price,request_id:key}));
   retailRequestKeys.delete(keyId);
-  if(user?.id===uid&&renderGeneration===gen){toast("Compra realizada! Produto ativo.");go("owned")}
+  if(user?.id===uid&&renderGeneration===gen){toast("Compra realizada! Produto ativo.");go("owned");if(typeof checkRivalUnlock==="function")checkRivalUnlock(uid)}
  }catch(e){if(user?.id===uid&&renderGeneration===gen&&$("#checkoutEditor")){$("#checkoutEditor").innerHTML='<div class="panel edit-panel" role="alert">'+esc(e.message)+' <button class="btn" onclick="openWalletOperation(\'deposit\')">Depositar</button></div>';toast(e.message)}}
  finally{retailBusy=false;if(button?.isConnected){button.disabled=false;button.innerHTML="Comprar "+ico("cart")}}
 }
