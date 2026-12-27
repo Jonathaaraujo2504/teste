@@ -100,7 +100,7 @@ async function init() {
   `);
   await pool.query(`INSERT INTO site_settings(setting_key,setting_value) VALUES
     ('site_name','TESTE'),('site_description','Sua plataforma de vendas'),
-    ('support_email',''),('currency','BRL')
+    ('support_email',''),('currency','BRL'),('display_usd_brl','5.42')
     ON CONFLICT(setting_key) DO NOTHING`);
   await whatsapp.installDefaults(pool);
   await store.init(pool);
@@ -195,18 +195,24 @@ function startSession(req,res,user,status=200,extra={}) {
 
 app.get("/api/health", (req,res) => res.json({ok:true, app:"TESTE"}));
 app.get("/api/site-config", asyncRoute(async(req,res)=>{
-  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email')");
+  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email','display_usd_brl')");
   res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
 }));
 app.get("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email') ORDER BY setting_key");
+  const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email','display_usd_brl') ORDER BY setting_key");
   res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
 }));
 app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)=>{
-  const {site_name,site_description,support_email}=req.body;
+  const {site_name,site_description,support_email,display_usd_brl}=req.body;
   if(!String(site_name||'').trim() || String(site_name).length>60) return res.status(400).json({error:"Informe um nome de loja com até 60 caracteres."});
   if(support_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(support_email)) return res.status(400).json({error:"E-mail de suporte inválido."});
   const values={site_name:String(site_name).trim(),site_description:String(site_description||'').trim().slice(0,180),support_email:String(support_email||'').trim()};
+  // The rate controls presentation only; BRL ledger entries and payment amounts are unchanged.
+  if(display_usd_brl!==undefined){
+    const raw=String(display_usd_brl).trim().replace(',','.'),rate=Number(raw);
+    if(!/^\d{1,4}(\.\d{1,4})?$/.test(raw)||!Number.isFinite(rate)||rate<0.01||rate>1000)return res.status(400).json({error:"Informe uma cotação entre R$ 0,01 e R$ 1.000,00 por US$ 1 (até quatro casas decimais)."});
+    values.display_usd_brl=String(rate);
+  }
   const client=await pool.connect();
   try { await client.query("BEGIN"); for(const [k,v] of Object.entries(values)) await client.query("INSERT INTO site_settings(setting_key,setting_value) VALUES($1,$2) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",[k,v]); await client.query("COMMIT"); res.json(values); }
   catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
