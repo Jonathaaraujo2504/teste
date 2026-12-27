@@ -1,8 +1,8 @@
 const assert=require("node:assert/strict"),a=require("../announcement"),fs=require("node:fs");
-const png="data:image/png;base64,"+fs.readFileSync("public/announcement-banner.png").toString("base64");
+const png="data:image/webp;base64,"+fs.readFileSync("public/neon-hero.webp").toString("base64");
 assert.deepEqual(a.validate({enabled:true,title:"  Bem-vindo  ",message:"  Olá  ",image:null}),{enabled:true,title:"Bem-vindo",message:"Olá",image:null});
 assert.equal(a.imageData(png),png);
-for(const value of ["https://example.com/a.png","data:image/svg+xml;base64,PHN2Zz4=","data:image/png;base64,AAAAAAAAAAAAAAAA", "data:image/jpeg;base64,"+"A".repeat(900000)])assert.throws(()=>a.imageData(value));
+for(const value of ["https://example.com/a.png","data:image/svg+xml;base64,PHN2Zz4=","data:image/webp;base64,AAAAAAAAAAAAAAAA", "data:image/jpeg;base64,"+"A".repeat(900000)])assert.throws(()=>a.imageData(value));
 assert.throws(()=>a.validate({enabled:"true",title:"A",message:"",image:null}));assert.throws(()=>a.validate({enabled:true,title:"",message:"",image:null}));assert.throws(()=>a.validate({enabled:true,title:"A",message:"a".repeat(501),image:null}));
 const routes={},app=Object.fromEntries(["get","put"].map(k=>[k,(p,...f)=>routes[k+p]=f]));
 let cfg={...a.DEFAULTS};const pool={query:async(sql,args)=>{if(sql.startsWith("SELECT"))return {rows:[cfg]};if(sql.startsWith("UPDATE")){cfg={enabled:args[0],title:args[1],message:args[2],image:args[3]};return {rows:[cfg]}}throw Error(sql)}};

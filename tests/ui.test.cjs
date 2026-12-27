@@ -45,7 +45,7 @@ context.rewardBalanceCard=()=>'<div data-reward-balance data-purchase-balance></
 context.menuRow=(g,l,d,target)=>'<button onclick="'+target+'">'+l+'</button>';
 context.profileDemo={id:7,name:'Cliente <teste>',surname:'Silva',email:'teste@example.test',created_at:'2026-12-25T00:00:00Z'};
 const profile=vm.runInContext('neonProfile(profileDemo)',context);
-for(const label of ['Meu perfil','ID #7','Minha carteira','Meus pedidos','Resgatar cupom','Check-in','Roleta, Minas e Crash','Dados pessoais','Histórico anterior','Segurança','Chat de suporte','Sair da conta'])assert.ok(profile.includes(label),label);
+for(const label of ['Meu perfil','ID #7','Minha carteira','Resgatar cupom','Check-in','Roleta, Minas e Crash','Dados pessoais','Histórico anterior','Segurança','Chat de suporte','Sair da conta'])assert.ok(profile.includes(label),label);
 assert.match(profile,/Cliente &lt;teste&gt; Silva/);assert.match(profile,/data-reward-balance/);assert.match(profile,/data-purchase-balance/);
 console.log('PASS: redesigned profile preserves account routes, two balances, escaped identity and all actions.');
 const accountMarkup=profile.split('class="profile-account-list"')[1].split('</div></section>')[0];
@@ -69,3 +69,17 @@ assert.match(vm.runInContext("productCard(catalogDemo)",context),/disabled/);
 vm.runInContext('user={role:"admin"}',context);
 assert.match(vm.runInContext("productCard(catalogDemo)",context),/productEditor\(4\)/);
 console.log("PASS: redesigned catalog preserves product data, image safety, purchase action, preview restriction and admin editing.");
+
+// The customer dock is compact; shop routes stay together, wallet stays in profile.
+const dock=html.split('id="clientDock"')[1].split('</nav>')[0];
+assert.deepEqual([...dock.matchAll(/data-page="([^"]+)"/g)].map(m=>m[1]),["overview","products","game","vip","clientTeam","profile"]);
+assert.doesNotMatch(html.split('class="client-header"')[1].split('</header>')[0],/client-support-button/);
+assert.match(html,/id="whatsappButton"[^>]*>[^<]*<span[^>]*><\/span><b class="support-badge hidden"/);
+const shopNavigationMarkup=vm.runInContext('shopNavigation("owned")',context);
+for(const label of ["Meus pedidos","Meus produtos","Loja"])assert.ok(shopNavigationMarkup.includes(label));
+assert.match(shopNavigationMarkup,/aria-current="page" onclick="go\('owned'\)"/);
+assert.doesNotMatch(profile,/Meus pedidos/);
+const vipUI=fs.readFileSync("public/vip-ui.js","utf8");
+assert.match(vipUI,/function renderVip\(/);
+assert.match(vipUI,/vip-medal/);
+console.log("PASS: compact dock, grouped shop, VIP placeholder and floating support badge.");
