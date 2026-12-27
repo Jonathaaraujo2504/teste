@@ -4,6 +4,8 @@
 const readiness=()=>({provider:null,deposit_enabled:false,withdraw_enabled:false,status:"unconfigured",usdt:{provider:null,status:"unconfigured",deposit_enabled:false,withdraw_enabled:false,networks:[]}});
 function install({app,requireAuth,requireCustomer}){
  app.get("/api/payments/status",requireAuth,requireCustomer,(req,res)=>res.set("Cache-Control","no-store").json(readiness()));
+ // Read-only notification contract. The production feed stays empty until a verified gateway adapter exists.
+ app.get("/api/payments/confirmed-events",requireAuth,requireCustomer,(req,res)=>res.set("Cache-Control","no-store").json({mode:"disabled",events:[]}));
  const unavailable=(req,res)=>res.status(503).json({error:"Pix indisponível. Aguarde a ativação do serviço de pagamentos."});
  app.post("/api/payments/deposits",requireAuth,requireCustomer,unavailable);
  app.post("/api/payments/withdrawals",requireAuth,requireCustomer,unavailable);
