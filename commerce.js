@@ -93,7 +93,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
  if(r.body?.coupon)throw bad("Compras não aceitam cupons de desconto.");
  const expected=int(r.body?.expected_price_cents,1,999999999);
  const result=await tx(pool,async c=>{
-  await c.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[uid(r)]);
+  const buyer=await c.query("SELECT id,loyalty_team FROM users WHERE id=$1 FOR UPDATE",[uid(r)]);
   const prev=await c.query("SELECT * FROM retail_orders WHERE user_id=$1 AND request_id=$2",[uid(r),request]);
   if(prev.rowCount){
    const order=prev.rows[0];
@@ -101,7 +101,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
    return order;
   }
   const p=(await c.query("SELECT p.*,c.name AS category_name,c.active AS category_active,c.active_limit FROM products p LEFT JOIN shop_categories c ON c.id=p.shop_category_id WHERE p.id=$1 FOR UPDATE OF p",[pid])).rows[0];
-  if(!p||!p.active||p.stock<1||(p.shop_category_id!==null&&!p.category_active))throw bad("Produto indisponível.",409);
+  if(!p||((p.loyalty_team||"nokia")!==(buyer.rows[0]?.loyalty_team||"nokia"))||!p.active||p.stock<1||(p.shop_category_id!==null&&!p.category_active))throw bad("Produto indisponível.",409);
   const price=cents(p.price);
   if(!price||price!==expected)throw bad("O preço mudou. Atualize a loja e confira o valor.",409);
   const counts=(await c.query("SELECT COUNT(*) FILTER(WHERE product_id=$2) AS products,COUNT(*) FILTER(WHERE category_id=$3) AS categories FROM (SELECT product_id,category_id FROM retail_orders WHERE user_id=$1 AND status='paid' AND expires_at>NOW() UNION ALL SELECT product_id,category_id FROM shop_orders WHERE user_id=$1 AND expires_at>NOW()) x",[uid(r),pid,p.shop_category_id])).rows[0];

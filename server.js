@@ -1,3 +1,4 @@
+const rivalry=require("./rivalry");
 const whatsapp=require("./whatsapp");
 const teamReferrals=require("./team-referrals");
 const announcement=require("./announcement");
@@ -106,6 +107,7 @@ async function init() {
   await store.init(pool);
   await demoWallet.init(pool);
   await commerce.init(pool);
+  await rivalry.init(pool);
   await teamReferrals.init(pool);
   await promo.init(pool);
   await loyalty.init(pool);
@@ -279,6 +281,7 @@ store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMI
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 commerce.install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals});
 teamReferrals.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+rivalry.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 whatsapp.install({app,pool,requireAuth,requireAdmin});
 promo.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
