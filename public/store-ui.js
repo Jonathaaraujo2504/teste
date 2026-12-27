@@ -52,6 +52,7 @@ function neonProfile(p){
  ${profileAction("ticket","Resgatar cupom","Consultar cupom","coupon","gold")}
  ${profileAction("calendar","Check-in","Participação diária","checkin","teal")}
  ${profileAction("ticket","Jogos","Roleta, Minas e Crash","game","violet")}
+ ${profileAction("team","Equipe","Convites e indicações","clientTeam","blue")}
  </div></section>
  <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Minha conta</h2></div>
  <div class="profile-account-list">
@@ -86,7 +87,7 @@ async function renderStore(c,requested,token){
    <button class="neon-feature neon-feature-shop" onclick="go('products')"><div class="neon-feature-art" aria-hidden="true"><div class="neon-feature-ring"></div><span class="neon-feature-symbol">${ico("cart")}</span></div><div class="neon-feature-copy"><strong>Loja</strong><small>Conheça nossos produtos</small><span class="neon-feature-arrow" aria-hidden="true">↗</span></div></button>
    <button class="neon-feature neon-feature-games" onclick="go('game')"><div class="neon-feature-art" aria-hidden="true"><div class="neon-feature-ring"></div><div class="neon-game-cubes"><span>✦</span><span>◆</span><span>✧</span></div></div><div class="neon-feature-copy"><strong>Jogos</strong><small>Conheça os jogos da plataforma</small><span class="neon-feature-arrow" aria-hidden="true">↗</span></div></button>
    </div>
-   <div class="neon-section-heading neon-shortcut-title"><h2>Acesso rápido</h2></div><div class="client-quick-grid neon-shortcuts">${[["orders","Meus produtos","owned","purple"],["calendar","Check-in","checkin","green"],["ticket","Resgatar cupom","coupon","amber"],["headset","Suporte","support","blue"]].map(x=>`<button class="neon-shortcut neon-${x[3]}" onclick="go('${x[2]}')"><span>${ico(x[0])}</span>${x[1]}</button>`).join("")}</div></section>
+   <div class="neon-section-heading neon-shortcut-title"><h2>Acesso rápido</h2></div><div class="client-quick-grid neon-shortcuts">${[["orders","Meus produtos","owned","purple"],["calendar","Check-in","checkin","green"],["ticket","Resgatar cupom","coupon","amber"],["headset","Suporte","support","blue"],["team","Equipe","clientTeam","purple"]].map(x=>`<button class="neon-shortcut neon-${x[3]}" onclick="go('${x[2]}')"><span>${ico(x[0])}</span>${x[1]}</button>`).join("")}</div></section>
    <section class="client-recent"><div class="neon-section-heading"><h2>Últimas compras</h2><button class="client-link" onclick="go('orders')">Ver todas ›</button></div><div class="shop-grid">${(retail.length||d.recent.length)?[...retail.slice(0,4).map(retailCard),...d.recent.map(orderCard)].join(""):blank("Nenhuma compra ainda.")}</div></section>`;updateTimers();shopClock=setInterval(updateTimers,1000);return;
   }
   if(requested==="products"||requested==="orders"){
