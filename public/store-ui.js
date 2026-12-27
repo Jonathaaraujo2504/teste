@@ -56,10 +56,10 @@ function neonProfile(p){
  </div></section>
  <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Minha conta</h2></div>
  <div class="profile-account-list">
- ${menuRow(ico("user"),"Dados pessoais","Nome, sobrenome e telefone","go('personal')")}
- ${menuRow(ico("wallet"),"Carteira","Saldos e movimentações","go('wallet')")}
- ${menuRow(ico("orders"),"Histórico anterior","Valores e registros antigos","go('archive')")}
- ${menuRow(ico("settings"),"Segurança","Alterar senha","go('settings')")}
+ ${profileAction("user","Dados pessoais","Nome, sobrenome e telefone","personal","blue")}
+ ${profileAction("wallet","Carteira","Saldos e movimentações","wallet","teal")}
+ ${profileAction("orders","Histórico anterior","Valores e registros antigos","archive","violet")}
+ ${profileAction("settings","Segurança","Alterar senha","settings","gold")}
  </div></section>
  <section class="profile-actions-section"><div class="neon-section-heading profile-section-title"><h2>Ajuda e suporte</h2></div>
  <button type="button" class="profile-support-banner" onclick="go('support')"><span class="profile-support-icon">${ico("headset")}</span><span class="profile-support-text"><strong>Chat de suporte</strong><small>Fale com nossa equipe de atendimento</small></span><span aria-hidden="true">→</span></button>

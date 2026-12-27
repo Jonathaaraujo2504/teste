@@ -25,26 +25,31 @@ async function renderPromoCustomer(cid,gen){
 }
 
 function couponForm(){
- return `<section class="panel archive-section redeemBox"><h3>Resgatar cupom</h3>
- <p>Resgate um cupom para adicionar saldo à sua carteira.</p>
- <form id="promoRedeem"><div class="field"><label for="couponInput">Código do cupom</label>
- <input id="couponInput" name="code" maxlength="40" minlength="3" required autocomplete="off" placeholder="Digite seu código"></div>
- <button class="primary" type="submit" ${user.preview?"disabled":""}>Resgatar cupom</button></form>
- <div id="couponResult" role="status">${user.preview?"Entre com uma conta de cliente para resgatar.":""}</div></section>`
+ return `<section class="coupon-page">
+ <div class="coupon-page-top"><button class="btn coupon-back" type="button" onclick="go('profile')">‹ <span>Voltar</span></button><span class="coupon-mini-label">Cupons e benefícios</span></div>
+ <section class="coupon-hero">
+ <div class="coupon-glow"></div><div class="coupon-orbit orbit-a"></div><div class="coupon-orbit orbit-b"></div>
+ <div class="coupon-hero-copy"><h1>Seu presente<span>.</span></h1><p>Tem um código? Resgate seu cupom aqui.</p></div>
+ <div class="coupon-art" aria-hidden="true"><span class="coupon-spark spark-one">✦</span><span class="coupon-spark spark-two">✦</span><span class="coupon-spark spark-three">✧</span><span class="coupon-star star-one">✧</span><span class="coupon-star star-two">✦</span><div class="coupon-gift"><div class="gift-shadow"></div><div class="gift-body"></div><div class="gift-band"></div><div class="gift-lid"></div><div class="gift-bow"><i></i><i></i><b></b></div></div></div>
+ <div class="coupon-hero-balance"><div><span>Saldo disponível</span><strong data-reward-balance aria-live="polite">Consultando…</strong><small>Saldo interno · Pix ainda indisponível</small></div><i class="ui-ico wallet" aria-hidden="true"></i></div></section>
+ <section class="coupon-redeem-card"><div class="coupon-card-icon">${ico("ticket")}</div><h2>Resgatar cupom</h2><p>Digite o código promocional para receber o benefício na sua conta.</p>
+ <form id="promoRedeem"><div class="field"><label for="couponInput">Código do cupom</label><input id="couponInput" name="code" maxlength="40" minlength="3" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Digite seu código"></div><button class="primary coupon-submit" type="submit" ${user.preview?"disabled":""}>Resgatar agora <span aria-hidden="true">✦</span></button></form>
+ <div id="couponResult" class="coupon-result" role="status" aria-live="polite">${user.preview?"Entre com uma conta de cliente para resgatar.":""}</div>
+ <div class="coupon-note"><span aria-hidden="true">✓</span> Cada código válido pode ser resgatado uma vez por conta.</div></section>
+ <button class="coupon-help" onclick="go('support')">${ico("headset")} Precisa de ajuda com seu cupom? <span>›</span></button></section>`
 }
 function wireCoupon(token){
- const result=$("#couponResult");
- submitLocked($("#promoRedeem"),async b=>{
-  result.textContent="Validando…";
+ const result=$("#couponResult"),form=$("#promoRedeem");
+ submitLocked(form,async b=>{
+  result.className="coupon-result pending";result.textContent="Validando…";
   try{
    const r=await api("/promo/redeem",jsonOpts("POST",{code:b.code.trim()}));
    if(token!==renderGeneration)return;
-   $("#promoRedeem").reset();
-   toast("Cupom resgatado! + "+cash(r.amount_cents));
-   go(page);
-  }catch(e){if(token===renderGeneration)result.textContent=e.message}
+   form.reset();result.className="coupon-result success";
+   result.textContent="Cupom resgatado! + "+cash(r.amount_cents);
+   document.querySelector(".coupon-hero")?.classList.add("gift-redeemed");
+   try{const d=await api("/demo-wallet");if(token===renderGeneration)showRewardBalance(d)}catch{}
+  }catch(e){if(token===renderGeneration){result.className="coupon-result error";result.textContent=e.message}}
  });
 }
-async function renderCoupon(c,t){
- c.innerHTML=rewardBalanceCard()+couponForm();wireCoupon(t);watchRewardBalance(t);
-}
+async function renderCoupon(c,t){c.innerHTML=couponForm();wireCoupon(t);watchRewardBalance(t)}
