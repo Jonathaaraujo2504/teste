@@ -4,6 +4,7 @@ const whatsapp=require("./whatsapp");
 const teamReferrals=require("./team-referrals");
 const announcement=require("./announcement");
 const payments=require("./payments");
+const adminNotifications=require("./admin-notifications");
 const demoWallet=require("./demo-wallet");
 const commerce=require("./commerce");
 const promo=require("./promo");
@@ -110,6 +111,7 @@ async function init() {
   await store.init(pool);
   await demoWallet.init(pool);
   await payments.init(pool);
+  await adminNotifications.init(pool);
   await commerce.init(pool);
   await rivalry.init(pool);
   await teamReferrals.init(pool);
@@ -281,6 +283,7 @@ app.put("/api/admin/team/:id",requireAuth,requireAdmin,requireOwner,asyncRoute(a
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
 demoWallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 payments.install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner});
+adminNotifications.install({app,pool,requireAuth,requireAdmin,asyncRoute});
 announcement.install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute});
 store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL,vip});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
