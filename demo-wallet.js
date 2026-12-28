@@ -15,6 +15,9 @@ const balanceSql=`SELECT COALESCE((SELECT balance_cents FROM promo_wallets WHERE
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 async function snapshot(db,id){return (await db.query(balanceSql,[id])).rows[0]}
 async function balance(db,id){return Number((await snapshot(db,id)).balance)}
+// The two payout sources are separate in storage, but presented as one requestable balance.
+function availableFromSnapshot(w){return Math.max(0,Number(w.balance)||0)+Math.max(0,Number(w.cash_balance)||0)}
+async function available(db,id){return availableFromSnapshot(await snapshot(db,id))}
 async function lockWallet(db,id){await db.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[id]);return balance(db,id)}
 async function change(db,id,delta,category,reason,actor=null){
  if(!Number.isSafeInteger(delta)||!delta)throw fail("Valor inválido.");
@@ -33,7 +36,7 @@ async function movements(db,id){return (await db.query("SELECT delta_cents,categ
 async function view(db,id){const [w,entries]=await Promise.all([snapshot(db,id),movements(db,id)]);return {balance_cents:Number(w.balance),purchase_balance_cents:Number(w.purchase_balance),entries,mode:"simulation",server_time:w.server_time,next_midnight:w.next_midnight}}
 function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  const wrap=fn=>async(req,res)=>{try{await fn(req,res)}catch(e){console.error(e);res.status(e.status||500).json({error:e.status?e.message:'Erro na carteira de teste.'})}};
- app.get('/api/demo-wallet',requireAuth,requireCustomer,wrap(async(r,s)=>{const id=r.session.user.id;const [w,rewards,entries,ledger]=await Promise.all([snapshot(pool,id),pool.query('SELECT id,product_name,credited_days,daily_cents FROM purchased_cycles WHERE user_id=$1 AND daily_cents>0 AND credited_days>0 ORDER BY id DESC',[id]),pool.query('SELECT * FROM demo_wallet_requests WHERE user_id=$1 ORDER BY id DESC',[id]),movements(pool,id)]);s.set('Cache-Control','no-store').json({mode:"simulation",balance:Number(w.balance),available_cents:Number(w.cash_balance),purchase_balance:Number(w.purchase_balance),server_time:w.server_time,next_midnight:w.next_midnight,rewards:rewards.rows,entries:entries.rows,ledger})}));
+ app.get('/api/demo-wallet',requireAuth,requireCustomer,wrap(async(r,s)=>{const id=r.session.user.id;const [w,rewards,entries,ledger]=await Promise.all([snapshot(pool,id),pool.query('SELECT id,product_name,credited_days,daily_cents FROM purchased_cycles WHERE user_id=$1 AND daily_cents>0 AND credited_days>0 ORDER BY id DESC',[id]),pool.query('SELECT * FROM demo_wallet_requests WHERE user_id=$1 ORDER BY id DESC',[id]),movements(pool,id)]);s.set('Cache-Control','no-store').json({mode:"simulation",balance:Number(w.balance),available_cents:availableFromSnapshot(w),purchase_balance:Number(w.purchase_balance),server_time:w.server_time,next_midnight:w.next_midnight,rewards:rewards.rows,entries:entries.rows,ledger})}));
  // The retired simulation API must not create deposits or withdrawals.
  app.post('/api/demo-wallet',requireAuth,requireCustomer,(r,s)=>s.status(503).json({error:"Serviço Pix ainda não disponível."}));
  app.get('/api/admin/demo-wallet',requireAuth,requireAdmin,wrap(async(r,s)=>s.json((await pool.query('SELECT w.*,u.name FROM demo_wallet_requests w JOIN users u ON u.id=w.user_id ORDER BY (w.status=\'pending\') DESC,w.id DESC')).rows)));
@@ -41,4 +44,4 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  app.post('/api/admin/demo-wallet/:id',requireAuth,requireAdmin,(r,s)=>s.status(409).json({error:"Registro anterior, somente consulta. Nenhuma transferência será efetuada."}));
 
 }
-module.exports={init,install,balance,lockWallet,lockPurchase,change,changePurchase,view,balanceSql};
+module.exports={init,install,balance,lockWallet,lockPurchase,change,changePurchase,view,balanceSql,snapshot,available,availableFromSnapshot};

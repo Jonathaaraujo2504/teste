@@ -16,6 +16,7 @@ async function init(pool){await pool.query(`
  amount_cents INTEGER NOT NULL CHECK(amount_cents>=100),state TEXT NOT NULL,provider_id TEXT UNIQUE,provider_status TEXT,copy_paste TEXT,pix_key TEXT,pix_type TEXT,
  approved_by INTEGER REFERENCES users(id),created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),confirmed_at TIMESTAMPTZ,
  UNIQUE(user_id,kind,request_id));
+ ALTER TABLE pix_operations ADD COLUMN IF NOT EXISTS internal_hold_cents INTEGER NOT NULL DEFAULT 0 CHECK(internal_hold_cents>=0 AND internal_hold_cents<=amount_cents);
  CREATE INDEX IF NOT EXISTS pix_operations_user ON pix_operations(user_id,created_at DESC);
  CREATE INDEX IF NOT EXISTS pix_operations_state ON pix_operations(state,updated_at);
  CREATE TABLE IF NOT EXISTS pix_cash_ledger(
@@ -43,6 +44,10 @@ function pixKey(type,key){const map={cpf:"CPF",cnpj:"CNPJ",email:"EMAIL",phone:"
 async function tx(pool,fn){const c=await pool.connect();try{await c.query("BEGIN");const r=await fn(c);await c.query("COMMIT");return r}catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}}
 async function lock(c,user){await c.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user])}
 async function cash(c,user){return Number((await c.query("SELECT COALESCE(SUM(delta_cents),0) AS balance FROM pix_cash_ledger WHERE user_id=$1",[user])).rows[0].balance)}
+// Called only inside the user-locked transaction. Preserve the source of each hold,
+// including previously reconciled balances; legacy requests default to cash-only.
+function splitHold(w,amount){const available=wallet.availableFromSnapshot(w);if(!Number.isSafeInteger(amount)||amount<=0||available<amount)throw fail("Saldo disponível insuficiente.",409);const cashPart=Math.min(amount,Math.max(0,Number(w.cash_balance)||0));return {cashPart,internalPart:amount-cashPart}}
+async function releaseHold(db,x,reason,actor=null){const internal=Number(x.internal_hold_cents||0),cashPart=Number(x.amount_cents)-internal;if(cashPart>0)await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,actor_id,reason) VALUES($1,$2,'release',$3,$4,$5) ON CONFLICT(reference) DO NOTHING",[x.user_id,cashPart,"release:"+x.id,actor,reason]);if(internal>0)await db.query("INSERT INTO unified_wallet_entries(user_id,delta_cents,category,reason,actor_id) VALUES($1,$2,'pix_release',$3,$4)",[x.user_id,internal,reason+" · "+x.id,actor]);}
 async function get(c,id){return (await c.query("SELECT * FROM pix_operations WHERE id=$1",[id])).rows[0]}
 async function find(c,kind,id){return (await c.query("SELECT * FROM pix_operations WHERE kind=$1 AND (provider_id=$2 OR id::text=$3)",[kind,id.providerId,id.ref])).rows[0]}
 async function request(c,kind,method,id,body){
@@ -69,7 +74,7 @@ async function apply(pool,row,p){validate(row,p);return tx(pool,async c=>{
   }else if(!["confirmed","reversed"].includes(state)){state=p.status==="REFUSED"?"failed":["PENDING","PROCESSING"].includes(p.status)?"pending":"review"}
  }else if(!["confirmed","failed"].includes(state)){
   if(p.status==="COMPLETED"){state="confirmed";confirmed=new Date()}
-  else if(["REFUSED","FAILED"].includes(p.status)){await c.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,reason) VALUES($1,$2,'release',$3,'Saque recusado pela Masterfy') ON CONFLICT(reference) DO NOTHING",[x.user_id,x.amount_cents,"release:"+x.id]);state="failed"}
+  else if(["REFUSED","FAILED"].includes(p.status)){await releaseHold(c,x,"Saque recusado pela Masterfy");state="failed"}
   else state=["IN_QUEUE","IN_ANALYSIS","APPROVED","PROCESSING"].includes(p.status)?"processing":"review";
  }
  return (await c.query("UPDATE pix_operations SET state=$2,provider_id=$3,provider_status=$4,copy_paste=COALESCE(copy_paste,$5),confirmed_at=$6,updated_at=now() WHERE id=$1 RETURNING *",[x.id,state,p.id,p.status,typeof p.data?.copypaste==="string"&&x.kind==="deposit"?p.data.copypaste:null,confirmed])).rows[0];
@@ -105,34 +110,26 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner
  else customer("post","/api/payments/withdrawals",async(r,s)=>{
   const amount=cents(r.body.amount),rid=uuid(r.body.request_id),pix=pixKey(r.body.pix_type,r.body.pix),id=uid(r);
   const x=await tx(pool,async db=>{await lock(db,id);const old=(await db.query("SELECT * FROM pix_operations WHERE user_id=$1 AND kind='withdraw' AND request_id=$2",[id,rid])).rows[0];if(old){if(old.amount_cents!==amount||old.pix_key!==pix.pixKey||old.pix_type!==pix.pixKeyType)throw fail("Solicitação já usada.",409);return old}
-   if(await cash(db,id)<amount)throw fail("Saldo disponível conciliado insuficiente.",409);
-   const op=(await db.query("INSERT INTO pix_operations(id,user_id,kind,request_id,amount_cents,state,pix_key,pix_type) VALUES($1,$2,'withdraw',$3,$4,'pending_admin',$5,$6) RETURNING *",[crypto.randomUUID(),id,rid,amount,pix.pixKey,pix.pixKeyType])).rows[0];
-   await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,reason) VALUES($1,$2,'hold',$3,'Reserva de saque Pix')",[id,-amount,"hold:"+op.id]);return op});
+   const {cashPart,internalPart}=splitHold(await wallet.snapshot(db,id),amount);
+   const op=(await db.query("INSERT INTO pix_operations(id,user_id,kind,request_id,amount_cents,state,pix_key,pix_type,internal_hold_cents) VALUES($1,$2,'withdraw',$3,$4,'pending_admin',$5,$6,$7) RETURNING *",[crypto.randomUUID(),id,rid,amount,pix.pixKey,pix.pixKeyType,internalPart])).rows[0];
+   if(cashPart>0)await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,reason) VALUES($1,$2,'hold',$3,'Reserva de saque Pix')",[id,-cashPart,"hold:"+op.id]);if(internalPart>0)await wallet.change(db,id,-internalPart,"pix_hold","Reserva de saque Pix · "+op.id);return op});
   s.status(201).json(await output(x));
  });
  if(!pool){app.post("/api/payments/usdt/deposits",requireAuth,requireCustomer,unavailable);app.post("/api/payments/usdt/withdrawals",requireAuth,requireCustomer,unavailable);return}
- customer("get","/api/payments/history",async(r,s)=>s.json({operations:await Promise.all((await pool.query("SELECT * FROM pix_operations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[uid(r)])).rows.map(x=>output(x))),available_cents:await cash(pool,uid(r))}));
+ customer("get","/api/payments/history",async(r,s)=>s.json({operations:await Promise.all((await pool.query("SELECT * FROM pix_operations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[uid(r)])).rows.map(x=>output(x))),available_cents:await wallet.available(pool,uid(r))}));
  customer("get","/api/payments/operations/:id",async(r,s)=>{let x=await get(pool,uuid(r.params.id));if(!x||x.user_id!==uid(r))throw fail("Solicitação não encontrada.",404);if(x.provider_id&&!["confirmed","failed","reversed"].includes(x.state))x=await refresh(pool,c,x).catch(()=>x);s.json(await output(x,true))});
- admin("get","/api/admin/payments",async(r,s)=>s.json({readiness:ready,operations:(await pool.query("SELECT p.id,p.user_id,u.name,u.email,p.kind,p.amount_cents,p.state,p.provider_id,p.provider_status,p.pix_key,p.pix_type,p.created_at,p.confirmed_at,p.approved_by FROM pix_operations p JOIN users u ON u.id=p.user_id ORDER BY (p.state='pending_admin') DESC,p.created_at DESC LIMIT 300")).rows}));
+ admin("get","/api/admin/payments",async(r,s)=>s.json({readiness:ready,operations:(await pool.query("SELECT p.id,p.user_id,u.name,u.email,p.kind,p.amount_cents,p.internal_hold_cents,p.state,p.provider_id,p.provider_status,p.pix_key,p.pix_type,p.created_at,p.confirmed_at,p.approved_by FROM pix_operations p JOIN users u ON u.id=p.user_id ORDER BY (p.state='pending_admin') DESC,p.created_at DESC LIMIT 300")).rows}));
  admin("post","/api/admin/payments/:id/decision",async(r,s)=>{
   const id=uuid(r.params.id),decision=r.body.decision;if(!["approve","deny"].includes(decision))throw fail("Decisão inválida.");
   if(decision==="approve"&&(!ready.withdraw_enabled||r.body.verified!==true))throw fail("Confirme titularidade, lastro e taxas; saque deve estar ativado.",409);
   const row=await tx(pool,async db=>{const before=await get(db,id);if(!before||before.kind!=="withdraw")throw fail("Saque não encontrado.",404);await lock(db,before.user_id);const x=(await db.query("SELECT * FROM pix_operations WHERE id=$1 FOR UPDATE",[id])).rows[0];if(x.state!=="pending_admin")throw fail("Solicitação já analisada.",409);
-   if(decision==="deny")await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,actor_id,reason) VALUES($1,$2,'release',$3,$4,'Saque negado pela administração')",[x.user_id,x.amount_cents,"release:"+id,uid(r)]);
+   if(decision==="deny")await releaseHold(db,x,"Saque negado pela administração",uid(r));
    return (await db.query("UPDATE pix_operations SET state=$2,approved_by=$3,updated_at=now() WHERE id=$1 RETURNING *",[id,decision==="deny"?"denied":"submitting",uid(r)])).rows[0]});
   if(decision==="deny")return s.json(await output(row));
   let p;try{p=await request(c,"withdraw","POST",null,{amount:row.amount_cents,method:"PIX",externalRef:row.id,notificationUrl:notifyUrl(c,"withdraw"),pix:{pixKey:row.pix_key,pixKeyType:row.pix_type}});validate(row,p);s.json(await output(await refresh(pool,c,row,p.id)))}
-  catch(e){if(!p&&e.gatewayStatus===422){await tx(pool,async db=>{await lock(db,row.user_id);const x=(await db.query("SELECT * FROM pix_operations WHERE id=$1 FOR UPDATE",[id])).rows[0];if(x.state!=="submitting")return;await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,reason) VALUES($1,$2,'release',$3,'Transferência recusada sem débito (HTTP 422)') ON CONFLICT(reference) DO NOTHING",[x.user_id,x.amount_cents,"release:"+id]);await db.query("UPDATE pix_operations SET state='failed',provider_status='HTTP_422',updated_at=now() WHERE id=$1",[id])});throw fail("Transferência recusada pela Masterfy, valor liberado.",409)}await pool.query("UPDATE pix_operations SET state='review',provider_id=COALESCE(provider_id,$2),updated_at=now() WHERE id=$1 AND state='submitting'",[id,p?.externalRef===row.id&&typeof p.id==="string"?p.id:null]);throw fail("Envio exige conciliação. Valor continua retido; não envie novamente.",502)}
+  catch(e){if(!p&&e.gatewayStatus===422){await tx(pool,async db=>{await lock(db,row.user_id);const x=(await db.query("SELECT * FROM pix_operations WHERE id=$1 FOR UPDATE",[id])).rows[0];if(x.state!=="submitting")return;await releaseHold(db,x,"Transferência recusada sem débito (HTTP 422)");await db.query("UPDATE pix_operations SET state='failed',provider_status='HTTP_422',updated_at=now() WHERE id=$1",[id])});throw fail("Transferência recusada pela Masterfy, valor liberado.",409)}await pool.query("UPDATE pix_operations SET state='review',provider_id=COALESCE(provider_id,$2),updated_at=now() WHERE id=$1 AND state='submitting'",[id,p?.externalRef===row.id&&typeof p.id==="string"?p.id:null]);throw fail("Envio exige conciliação. Valor continua retido; não envie novamente.",502)}
  });
  admin("post","/api/admin/payments/:id/reconcile",async(r,s)=>{const x=await get(pool,uuid(r.params.id));if(!x)throw fail("Solicitação não encontrada.",404);const providerId=x.provider_id||String(r.body.provider_id||"");if(!providerId||providerId.length>200)throw fail("Informe o identificador Masterfy conferido no painel.");s.json(await output(await refresh(pool,c,x,providerId)))});
- // Only the owner can explicitly convert internally recorded amounts into a backed cash entitlement.
- app.post("/api/admin/payments/reconciled-credit",requireAuth,requireAdmin,requireOwner,wrap(async(r,s)=>{
-  const customerId=Number(r.body.user_id),amount=cents(r.body.amount),reference=String(r.body.reference||"").trim(),reason=String(r.body.reason||"").trim();
-  if(!Number.isSafeInteger(customerId)||customerId<1||reference.length<6||reference.length>150||reason.length<10||reason.length>300||r.body.verified!==true)throw fail("Informe cliente, comprovante único, motivo e confirme o lastro.");
-  await tx(pool,async db=>{const u=(await db.query("SELECT id,role FROM users WHERE id=$1 FOR UPDATE",[customerId])).rows[0];if(!u||u.role!=="customer")throw fail("Cliente não encontrado.",404);
-   await wallet.change(db,customerId,-amount,"pix_reconciliation","Transferência para saldo sacável conciliado",uid(r));
-   await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,actor_id,reason) VALUES($1,$2,'reconciled',$3,$4,$5)",[customerId,amount,"document:"+reference,uid(r),reason]);});s.json({ok:true});
- }));
  // Dynamic notification URLs have no Masterfy signature. The secret URL reduces abuse;
  // the POST body NEVER authorizes a credit: a server-authenticated GET is mandatory.
  app.post("/api/payments/webhook/:kind/:secret",wrap(async(r,s)=>{
@@ -144,4 +141,4 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner
  }));
  app.post("/api/payments/usdt/deposits",requireAuth,requireCustomer,unavailable);app.post("/api/payments/usdt/withdrawals",requireAuth,requireCustomer,unavailable);
 }
-module.exports={install,init,readiness,config,cents,pixKey,documentId,validate,apply,cash,refresh,startReconciliation};
+module.exports={install,init,readiness,config,cents,pixKey,documentId,validate,apply,cash,refresh,startReconciliation,splitHold,releaseHold};
