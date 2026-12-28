@@ -1,3 +1,5 @@
+const gameFinance=require("./game-finance");
+const teamProducts=require("./team-products");
 const vip=require("./vip");
 const rivalry=require("./rivalry");
 const whatsapp=require("./whatsapp");
@@ -109,6 +111,7 @@ async function init() {
   await pool.query("UPDATE site_settings SET setting_value='Just Invest' WHERE setting_key='site_name' AND UPPER(BTRIM(setting_value))='TESTE'");
   await whatsapp.installDefaults(pool);
   await store.init(pool);
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked BOOLEAN NOT NULL DEFAULT FALSE");
   await demoWallet.init(pool);
   await payments.init(pool);
   await adminNotifications.init(pool);
@@ -118,6 +121,7 @@ async function init() {
   await promo.init(pool);
   await vip.init(pool);
   await loyalty.init(pool);
+  await teamProducts.init(pool);
   await mines.init(pool);
   await arcade.init(pool);
   await crash.init(pool);
@@ -176,9 +180,9 @@ const cleanUser = (u,preview=false) => ({id:u.id,name:u.name,email:u.email,role:
 app.use("/api", asyncRoute(async (req,res,next) => {
  res.set("Cache-Control","no-store");
  if(req.session.user){
-  const r=await pool.query("SELECT id,role,name,email,auth_version FROM users WHERE id=$1",[req.session.user.id]);const current=r.rows[0];
+  const r=await pool.query("SELECT id,role,name,email,auth_version,blocked FROM users WHERE id=$1",[req.session.user.id]);const current=r.rows[0];
   const wasAdmin=req.session.user.canAdmin===true||req.session.user.role==="admin";
-  if(!current||Number(req.session.authVersion)!==Number(current.auth_version)||wasAdmin!==!!isAdmin(current)||(wasAdmin&&req.session.adminVersion!==adminVersion)||(!wasAdmin&&current.role!=="customer")){
+  if(!current||(current.role==="customer"&&current.blocked)||Number(req.session.authVersion)!==Number(current.auth_version)||wasAdmin!==!!isAdmin(current)||(wasAdmin&&req.session.adminVersion!==adminVersion)||(!wasAdmin&&current.role!=="customer")){
    delete req.session.user;delete req.session.authVersion;delete req.session.adminVersion;delete req.session.preview;
   }else{
    req.session.user=cleanUser(current,req.session.preview);
@@ -243,9 +247,12 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
     let newUser,bonus;
     try {
       await client.query("BEGIN");
-      const result=await client.query("INSERT INTO users(name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *",
-        [name.trim(),email,hash,code,surname.trim(),phone.trim(),ref?.rows[0]?.id||null,req.ip]);
-      newUser=result.rows[0];
+      for(let attempt=0;attempt<32;attempt++){
+        const result=await client.query("INSERT INTO users(id,name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip) VALUES($9,$1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT(id) DO NOTHING RETURNING *",
+          [name.trim(),email,hash,code,surname.trim(),phone.trim(),ref?.rows[0]?.id||null,req.ip,crypto.randomInt(100000,1000000)]);
+        if(result.rowCount){newUser=result.rows[0];break}
+      }
+      if(!newUser)throw Object.assign(new Error("Não foi possível gerar um ID. Tente novamente."),{status:503});
       bonus=await welcome.grant(client,newUser.id);
       await client.query("COMMIT");
     } catch(e) { await client.query("ROLLBACK"); throw e; }
@@ -257,6 +264,7 @@ app.post("/api/login", asyncRoute(async(req,res)=>{
   const {email,password}=req.body;
   const r=await pool.query("SELECT * FROM users WHERE LOWER(TRIM(email))=$1",[normalizeEmail(email)]);
   if(!r.rowCount || (r.rows[0].role==="admin" && !isAdmin(r.rows[0])) || typeof password!=="string" || !(await bcrypt.compare(password,r.rows[0].password_hash))) return res.status(401).json({error:"E-mail ou senha incorretos."});
+  if(r.rows[0].role==="customer"&&r.rows[0].blocked)return res.status(403).json({error:"Conta bloqueada. Entre em contato com o suporte."});
   await pool.query("UPDATE users SET last_ip=$1 WHERE id=$2",[req.ip,r.rows[0].id]);
   startSession(req,res,r.rows[0]);
 }));
@@ -274,7 +282,7 @@ app.get("/api/admin/team",requireAuth,requireAdmin,requireOwner,asyncRoute(async
 }));
 app.put("/api/admin/team/:id",requireAuth,requireAdmin,requireOwner,asyncRoute(async(req,res)=>{
  const id=Number(req.params.id),role=req.body.role;if(!Number.isInteger(id)||id<1||id>2147483647||!["admin","customer"].includes(role))return res.status(400).json({error:"Cargo inválido."});
- const r=await pool.query("UPDATE users SET role=$1,auth_version=auth_version+1 WHERE id=$2 AND LOWER(TRIM(email))<>$3 AND role<>$1 RETURNING id,name,email,role",[role,id,ADMIN_EMAIL]);
+ const r=await pool.query("UPDATE users SET role=$1,auth_version=auth_version+1 WHERE id=$2 AND LOWER(TRIM(email))<>$3 AND role<>$1 AND blocked=FALSE RETURNING id,name,email,role",[role,id,ADMIN_EMAIL]);
  if(!r.rowCount)return res.status(409).json({error:"Cargo já aplicado ou conta protegida."});res.json(r.rows[0]);
 }));
 
@@ -297,6 +305,7 @@ loyalty.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 arcade.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 crash.install({app,pool,requireAuth,requireAdmin,requireCustomer});
+gameFinance.install({app,pool,requireAuth,requireAdmin,asyncRoute});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
