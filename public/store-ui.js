@@ -118,7 +118,7 @@ async function renderStore(c,requested,token){
   }
   if(requested==="products"||requested==="orders"){
    if(admin&&requested==="orders"){const rows=await api("/orders");if(!same())return;c.innerHTML=head("Pedidos","Pedidos cadastrados anteriormente.")+`<div class="panel">${rows.length?table(["Pedido","Cliente","Produto","Compra","Validade","Acesso"],rows.map(o=>["#"+esc(o.id),esc(o.customer),esc(o.product_name),dateTime(o.created_at),dateTime(o.expires_at),o.access_status==="active"?"Ativo":"Encerrado"])):'<div class="empty">Nenhum pedido.</div>'}</div>`;return}
-   const [products,cats,orders,newOrders]=await Promise.all([api("/products"),api("/categories"),admin?Promise.resolve([]):api("/orders"),admin?Promise.resolve([]):api("/retail/orders")]);if(!same())return;shopProducts=products;shopCats=cats;shopOrders=[...orders,...newOrders];
+   const [products,cats,orders,newOrders]=await Promise.all([api("/products"),api("/categories"),admin?Promise.resolve([]):api("/orders"),admin?Promise.resolve([]):api("/retail/orders")]);if(!same())return;products.sort((a,b)=>Number(a.price)-Number(b.price)||Number(a.id)-Number(b.id));shopProducts=products;shopCats=cats;shopOrders=[...orders,...newOrders];
    if(admin){opsRenderProducts(c,products);return}
    shopByOrder=requested==="orders";shopTab=shopByOrder?"active":"available";shopFilter="all";
    const options=shopByOrder?[["active","Ativos"],["ended","Encerrados"]]:[["available","Disponíveis"],["active","Ativos"],["ended","Encerrados"]];
