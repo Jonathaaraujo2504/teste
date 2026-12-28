@@ -1,3 +1,4 @@
+const registrationSecurity=require('./registration-security');
 const gameFinance=require("./game-finance");
 const teamProducts=require("./team-products");
 const vip=require("./vip");
@@ -111,6 +112,7 @@ async function init() {
   await pool.query("UPDATE site_settings SET setting_value='Just Invest' WHERE setting_key='site_name' AND UPPER(BTRIM(setting_value))='TESTE'");
   await whatsapp.installDefaults(pool);
   await store.init(pool);
+  await registrationSecurity.init(pool);
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked BOOLEAN NOT NULL DEFAULT FALSE");
   await demoWallet.init(pool);
   await payments.init(pool);
@@ -231,12 +233,15 @@ app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)
   catch(e){await client.query("ROLLBACK");throw e;} finally{client.release();}
 }));
 welcome.install(app,pool,requireAuth,requireAdmin,asyncRoute);
+registrationSecurity.install(app,pool,asyncRoute);
 app.post("/api/register", asyncRoute(async(req,res)=>{
-  const {name,surname="",phone="",password} = req.body;
+  const {name,phone="",password} = req.body;
+  const surname="";
   const email = normalizeEmail(req.body.email);
   if(typeof name!=="string"||!name.trim()||name.trim().length>80||typeof surname!=="string"||surname.length>100||typeof phone!=="string"||phone.length>40||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"")||typeof password!=="string"||password.length<8||Buffer.byteLength(password)>72)
     return res.status(400).json({error:"Informe nome, e-mail válido e senha com pelo menos 8 caracteres."});
   if (ADMIN_EMAIL && email === ADMIN_EMAIL) return res.status(409).json({error:"Este e-mail já está reservado. Use a opção Entrar."});
+  await registrationSecurity.verify(req,pool,email);
   const code = require("crypto").randomBytes(4).toString("hex").toUpperCase();
   try {
     const hash=await bcrypt.hash(password,12);
@@ -390,6 +395,6 @@ app.use("/api", (req,res)=>res.status(404).json({error:"Função não disponíve
 app.get(["/admin","/admin.html"], (req,res)=>res.redirect("/"));
 app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:false,setHeaders:res=>res.setHeader("Cache-Control","no-store")}));
 app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
-app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
+app.use((err,req,res,next)=>{if(err.registrationSafe)return res.status(err.status).json({error:err.message});console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
 init().then(()=>{payments.startReconciliation(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Just Invest rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
