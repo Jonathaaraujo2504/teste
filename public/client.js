@@ -111,7 +111,7 @@ async function renderSupport(c){
   stopChatPolling();
   const gen=chatGeneration,admin=user?.role==="admin";
   if(admin){
-    c.innerHTML=`<div class="page-head"><div><h3>Suporte aos clientes</h3><p>Atendimentos e mensagens recebidas.</p></div></div><div class="support-inbox"><aside class="inbox-sidebar"><div class="inbox-heading"><h3>Conversas</h3><span>Atualização automática</span></div><div id="supportList"><div class="empty">Carregando…</div></div></aside><section id="supportDetail" class="support-detail"><div class="chat-empty"><span><i class="ui-ico headset"></i></span><strong>Selecione uma conversa</strong><p>Escolha um cliente para visualizar e responder.</p></div></section></div>`;
+    c.innerHTML=head("Suporte aos clientes","Atendimentos e mensagens recebidas.")+`<div class="support-inbox"><aside class="inbox-sidebar"><div class="inbox-heading"><h3>Conversas</h3><span>Atualização automática</span></div><div id="supportList"><div class="empty">Carregando…</div></div></aside><section id="supportDetail" class="support-detail"><div class="chat-empty"><span><i class="ui-ico headset"></i></span><strong>Selecione uma conversa</strong><p>Escolha um cliente para visualizar e responder.</p></div></section></div>`;
     $("#supportList").onclick=e=>{const b=e.target.closest("[data-conversation]");if(b)selectConversation(Number(b.dataset.conversation))};
     chatTimer=setInterval(()=>refreshChat(),2000);
     await refreshChat(gen);
