@@ -109,6 +109,7 @@ async function init() {
   await whatsapp.installDefaults(pool);
   await store.init(pool);
   await demoWallet.init(pool);
+  await payments.init(pool);
   await commerce.init(pool);
   await rivalry.init(pool);
   await teamReferrals.init(pool);
@@ -279,7 +280,7 @@ app.put("/api/admin/team/:id",requireAuth,requireAdmin,requireOwner,asyncRoute(a
 // Suporte privado: o cliente sempre acessa a conversa vinculada à própria sessão.
 const requireCustomer = (req,res,next) => req.session.user.role === "customer" ? next() : res.status(403).json({error:"Área exclusiva do cliente."});
 demoWallet.install({app,pool,requireAuth,requireAdmin,requireCustomer});
-payments.install({app,requireAuth,requireCustomer});
+payments.install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner});
 announcement.install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute});
 store.install({app,pool,requireAuth,requireAdmin,requireCustomer,adminEmail:ADMIN_EMAIL,vip});
 archive.install({app,pool,requireAuth,requireAdmin,requireCustomer});
@@ -379,4 +380,4 @@ app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:fa
 app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
-init().then(()=>app.listen(PORT,"0.0.0.0",()=>console.log(`Just Invest rodando na porta ${PORT}`))).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
+init().then(()=>{payments.startReconciliation(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Just Invest rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});

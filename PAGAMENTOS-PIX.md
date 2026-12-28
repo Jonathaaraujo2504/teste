@@ -1,9 +1,3 @@
-# Preparação para integração Pix
+# Integração Pix Masterfy
 
-As telas Carteira → Depositar e Sacar estão prontas. As operações financeiras permanecem indisponíveis até implementar e validar um provedor real.
-
-- GET /api/payments/status: capacidades e estado do serviço, atualmente `unconfigured`, ambos desativados.
-- POST /api/payments/deposits: endpoint reservado, retorna 503. Futuro contrato de resposta: identificador da cobrança, `qr_image` (data URI PNG), `copy_paste` (payload retornado pelo provedor), `expires_at` e estado. Não gerar Pix fictício.
-- POST /api/payments/withdrawals: endpoint reservado, retorna 503. O futuro fluxo deve validar valor e titularidade do Pix, reservar fundos verificadamente disponíveis, aguardar análise administrativa e reconciliar transferência.
-- Credenciais devem ficar no servidor. Nunca na interface do usuário. Definir idempotência e verificação de assinatura dos webhooks, confirmação de valor/identificador e liquidação atômica no ledger antes de habilitar o serviço.
-- Os registros simulados anteriores e os saldos existentes continuam como históricos internos; não são dinheiro conciliado. O antigo POST /api/demo-wallet e aprovação administrativa foram bloqueados. Nenhuma migração converte saldos simulados em valores pagáveis. Pedidos históricos pendentes precisam de reconciliação separada antes de operação real.
+Consulte **MASTERFY-ATIVACAO.md** para as instruções de configuração, controles de saldo, processo de conciliação, limites e testes. As credenciais ficam no servidor. As operações legadas continuam somente para consulta. O Pix fica desabilitado até configurar explicitamente as variáveis de ambiente e validar a integração.
