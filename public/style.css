@@ -461,3 +461,10 @@ body.client-mode{background:radial-gradient(ellipse at 20% 0%,#bfd7ff,#e8effc 52
 .registration-captcha{margin:12px 0 16px}.registration-captcha #registrationTurnstile{width:100%;max-width:380px;min-height:65px}.registration-captcha .registration-send{margin:10px 0 5px;width:100%}.captcha-test-note,.captcha-loading{font-size:11px;color:#718096;display:block;margin:4px 0}.registration-captcha #registrationStatus{font-size:12px;color:#51647b;margin:6px 0}.captcha-demo-box{box-sizing:border-box;display:flex;align-items:center;gap:12px;min-height:70px;width:100%;padding:12px 14px;border:1px solid #d5d9df;border-radius:4px;background:#fafafa;font-size:15px;color:#253042;cursor:pointer}.captcha-demo-box input[type=checkbox]{width:25px;height:25px;flex:none;accent-color:#24824d;margin:0}.captcha-demo-mark{display:grid;justify-items:center;margin-left:auto;font-size:20px;color:#537085;font-weight:700;line-height:1}.captcha-demo-mark small{font-size:9px;color:#6b7280;letter-spacing:.07em}
 
 .registration-captcha [hidden]{display:none!important}
+
+/* Valores de saque: bruto, taxa e líquido em BRL */
+.payment-fee-summary{margin:18px 0 14px;padding:13px 15px;border:1px solid #d5e0ed;background:rgba(125,155,190,.07);border-radius:14px;display:grid;gap:12px}
+.payment-fee-summary>div{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+.payment-fee-summary strong{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.payment-fee-summary .payment-fee-net{border-top:1px solid #d5e0ed;padding-top:12px;font-weight:700}
+.payment-fee-summary .payment-fee-net strong{font-size:20px}
