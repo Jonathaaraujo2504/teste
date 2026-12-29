@@ -37,6 +37,8 @@ async function init(pool){await pool.query(`
      (paid_at AT TIME ZONE 'America/Sao_Paulo')::date)) AS eligible_days,
    product_id
  FROM retail_orders WHERE status='paid' AND paid_at IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS retail_claim_audit(id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),order_id INTEGER NOT NULL REFERENCES retail_orders(id),amount_cents BIGINT NOT NULL CHECK(amount_cents>0),days INTEGER NOT NULL CHECK(days>0),created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ CREATE INDEX IF NOT EXISTS retail_claim_audit_date ON retail_claim_audit(created_at);
  CREATE INDEX IF NOT EXISTS retail_orders_user ON retail_orders(user_id,status);
  CREATE INDEX IF NOT EXISTS retail_orders_coupon ON retail_orders(coupon_id,status);
  CREATE TABLE IF NOT EXISTS retail_checkin_config(id INTEGER PRIMARY KEY CHECK(id=1),active BOOLEAN NOT NULL DEFAULT FALSE,start_date DATE NOT NULL DEFAULT CURRENT_DATE,days INTEGER NOT NULL DEFAULT 7 CHECK(days BETWEEN 1 AND 90),opens TIME NOT NULL DEFAULT '00:00',closes TIME NOT NULL DEFAULT '23:59',CHECK(opens<closes));
@@ -79,6 +81,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
        RETURNING o.claimed_days-v.credited_days AS days,o.daily_cents,o.claimed_days,o.wallet_paid_cents`,[oid,uid(r)]);
      if(!q.rowCount)throw bad("Nenhum resgate disponível para este produto.",409);
      const days=Number(q.rows[0].days),amount=days*Number(q.rows[0].daily_cents);
+     await c.query("INSERT INTO retail_claim_audit(user_id,order_id,amount_cents,days) VALUES($1,$2,$3,$4)",[uid(r),oid,amount,days]);
      if(teamReferrals&&Number(q.rows[0].wallet_paid_cents)>0){
        const end=Number(q.rows[0].claimed_days);
        for(let d=end-days+1;d<=end;d++)await teamReferrals.record(c,{memberId:uid(r),orderId:oid,kind:"claim",day:d,base:Number(q.rows[0].daily_cents)});

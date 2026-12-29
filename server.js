@@ -1,6 +1,7 @@
 const registrationSecurity=require('./registration-security');
 const smsSecurity=require('./sms-security');
 const gameFinance=require("./game-finance");
+const siteFinance=require("./site-finance");
 const teamProducts=require("./team-products");
 const vip=require("./vip");
 const rivalry=require("./rivalry");
@@ -314,6 +315,7 @@ mines.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 arcade.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 crash.install({app,pool,requireAuth,requireAdmin,requireCustomer});
 gameFinance.install({app,pool,requireAuth,requireAdmin,asyncRoute});
+siteFinance.install({app,pool,requireAuth,requireAdmin,asyncRoute});
 const validSupportId = value => /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const validMessage = value => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 2000;
 const openSupport = async uid => {
