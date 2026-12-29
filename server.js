@@ -1,4 +1,5 @@
 const registrationSecurity=require('./registration-security');
+const smsSecurity=require('./sms-security');
 const gameFinance=require("./game-finance");
 const teamProducts=require("./team-products");
 const vip=require("./vip");
@@ -113,6 +114,7 @@ async function init() {
   await whatsapp.installDefaults(pool);
   await store.init(pool);
   await registrationSecurity.init(pool);
+  await smsSecurity.init(pool);
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked BOOLEAN NOT NULL DEFAULT FALSE");
   await demoWallet.init(pool);
   await payments.init(pool);
@@ -234,6 +236,7 @@ app.put("/api/admin/settings",requireAuth,requireAdmin,asyncRoute(async(req,res)
 }));
 welcome.install(app,pool,requireAuth,requireAdmin,asyncRoute);
 registrationSecurity.install(app,pool,asyncRoute);
+smsSecurity.install(app,pool,asyncRoute,requireAuth,{limit:registrationSecurity.limit,robot:registrationSecurity.robot,bcrypt});
 app.post("/api/register", asyncRoute(async(req,res)=>{
   const {name,phone="",password} = req.body;
   const surname="";
@@ -241,7 +244,7 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
   if(typeof name!=="string"||!name.trim()||name.trim().length>80||typeof surname!=="string"||surname.length>100||typeof phone!=="string"||phone.length>40||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"")||typeof password!=="string"||password.length<8||Buffer.byteLength(password)>72)
     return res.status(400).json({error:"Informe nome, e-mail válido e senha com pelo menos 8 caracteres."});
   if (ADMIN_EMAIL && email === ADMIN_EMAIL) return res.status(409).json({error:"Este e-mail já está reservado. Use a opção Entrar."});
-  await registrationSecurity.verify(req,pool,email);
+  const verifiedPhone=await registrationSecurity.verify(req,pool,email);
   const code = require("crypto").randomBytes(4).toString("hex").toUpperCase();
   try {
     const hash=await bcrypt.hash(password,12);
@@ -253,8 +256,8 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
     try {
       await client.query("BEGIN");
       for(let attempt=0;attempt<32;attempt++){
-        const result=await client.query("INSERT INTO users(id,name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip) VALUES($9,$1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT(id) DO NOTHING RETURNING *",
-          [name.trim(),email,hash,code,surname.trim(),phone.trim(),ref?.rows[0]?.id||null,req.ip,crypto.randomInt(100000,1000000)]);
+        const result=await client.query("INSERT INTO users(id,name,email,password_hash,referral_code,surname,phone,referred_by,signup_ip,last_ip,sms_verified_phone) VALUES($9,$1,$2,$3,$4,$5,$6,$7,$8,$8,$10) ON CONFLICT(id) DO NOTHING RETURNING *",
+          [name.trim(),email,hash,code,surname.trim(),verifiedPhone||phone.trim(),ref?.rows[0]?.id||null,req.ip,crypto.randomInt(100000,1000000),verifiedPhone||null]);
         if(result.rowCount){newUser=result.rows[0];break}
       }
       if(!newUser)throw Object.assign(new Error("Não foi possível gerar um ID. Tente novamente."),{status:503});
@@ -263,7 +266,7 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
     } catch(e) { await client.query("ROLLBACK"); throw e; }
     finally { client.release(); }
     startSession(req,res,newUser,201,{welcome_bonus_cents:bonus});
-  } catch(e) { if(e.code==="23505") return res.status(409).json({error:"Este e-mail já está cadastrado."}); throw e; }
+  } catch(e) { if(e.code==="23505") return res.status(409).json({error:"Este e-mail ou telefone já está cadastrado."}); throw e; }
 }));
 app.post("/api/login", asyncRoute(async(req,res)=>{
   const {email,password}=req.body;

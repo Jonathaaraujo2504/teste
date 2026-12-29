@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('crypto');
+const sms=require('./sms-security');
 const hash=x=>crypto.createHash('sha256').update(String(x)).digest('hex');
 const error=(message,status=400)=>Object.assign(new Error(message),{status,registrationSafe:true});
 const emailOf=v=>String(v||'').trim().toLowerCase();
@@ -22,6 +23,7 @@ async function robot(req){
 async function verify(req,pool,email){
  if(!config().turnstile)throw error('CAPTCHA indisponível. Entre em contato com o suporte.',503);
  await limit(pool,'signup:'+req.ip,20,3600);
+ if(sms.config().required)return sms.verifyRegistration(req,pool,email,limit);
  if(!config().email){await robot(req);return}
  const c=req.session.registrationEmail;
  if(!c||c.email!==email||c.expires<Date.now()||c.attempts>=5)throw error('Solicite um novo código de e-mail.');
@@ -32,8 +34,9 @@ async function verify(req,pool,email){
 function install(app,pool,asyncRoute){
  app.get('/api/register/security',asyncRoute(async(req,res)=>{
   res.set('Cache-Control','no-store');const c=config();
-  res.json({mode:c.turnstile?'turnstile':'unavailable',siteKey:c.turnstile?process.env.TURNSTILE_SITE_KEY:null,emailRequired:c.email})
+  res.json({mode:c.turnstile?'turnstile':'unavailable',siteKey:c.turnstile?process.env.TURNSTILE_SITE_KEY:null,emailRequired:c.email&&!sms.config().required,smsRequired:sms.config().required,smsReady:sms.config().ready})
  }));
+ app.post('/api/register/sms-code',asyncRoute(async(req,res)=>{await sms.registrationCode(req,pool,limit,robot);res.json({ok:true})}));
  app.post('/api/register/email-code',asyncRoute(async(req,res)=>{
   if(!config().email)throw error('Verificação por e-mail não configurada.',503);
   const email=emailOf(req.body.email);if(!validEmail(email))throw error('Informe um e-mail válido.');
@@ -45,4 +48,4 @@ function install(app,pool,asyncRoute){
   req.session.registrationEmail={email,salt,digest:hash(salt+code),sentAt:Date.now(),expires:Date.now()+600000,attempts:0};res.json({ok:true})
  }))
 }
-module.exports={init,install,verify,config};
+module.exports={init,install,verify,config,limit,robot};
