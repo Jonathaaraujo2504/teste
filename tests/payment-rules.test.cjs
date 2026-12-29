@@ -1,0 +1,31 @@
+const assert=require("node:assert/strict");
+const r=require("../payment-rules"),p=require("../payments"),g=require("../gladepay"),fx=require("../usdt-rate");
+assert.throws(()=>r.pixMinimum("deposit",2499));assert.equal(r.pixMinimum("deposit",2500),2500);
+assert.throws(()=>r.pixMinimum("withdraw",2999));assert.equal(r.pixMinimum("withdraw",3000),3000);
+assert.equal(r.fee(10000),1000);assert.equal(r.fee(3000),300);assert.equal(r.fee(3005),301);assert.equal(r.net({amount_cents:10000,fee_cents:1000}),9000);assert.equal(r.net({amount_cents:10000}),10000);
+const micros=r.rateMicros(5.42);assert.equal(r.minBrl(micros),10840);assert.throws(()=>r.cryptoMinimum(10839,micros));assert.equal(r.cryptoMinimum(10840,micros),10840);
+assert.equal(r.estimateUnits(10840,micros),"2000000000");assert.equal(r.estimateUnits(r.net({amount_cents:10840,fee_cents:r.fee(10840)}),micros),"1800000000");assert.equal(r.minBrl(5420001),10841);
+const now=Date.now();assert.equal(fx.parseTicker([{pair:"USDT-BRL",last:"5.42",date:Math.floor(now/1000)}],now).micros,micros);assert.throws(()=>fx.parseTicker([{pair:"USDT-BRL",last:"5.42",date:1}],now));
+const id="11111111-1111-4111-8111-111111111111";
+const base={id,kind:"withdraw",amount_cents:10000,fee_cents:1000,pix_key:"a@b.com",pix_type:"EMAIL"};
+const mp={id:"pix",externalRef:id,method:"PIX",currency:"BRL",amount:9000,data:{pixKey:"a@b.com",pixKeyType:"EMAIL"}};
+p.validate(base,mp);assert.throws(()=>p.validate(base,{...mp,amount:10000}));p.validate({...base,fee_cents:0},{...mp,amount:10000});
+const row={...base,provider:"gladepay",crypto_network:"TRC20",crypto_address:"test"};
+const gp={id:"GP1",reference:id,type:"WITHDRAWAL",amountCents:9000,cryptoCurrency:"USDT",cryptoNetwork:"TRC20",cryptoAddress:"test"};
+g.identity(row,gp,"GP1");assert.throws(()=>g.identity(row,{...gp,amountCents:10000},"GP1"));
+(async()=>{
+ let sent;global.fetch=async(url,opts)=>{sent=JSON.parse(opts.body);return {ok:true,json:async()=>({ok:true,publicId:"GP1",status:"REQUESTED"})}};
+ let x={...row,state:"submitting"};const pool={query:async(sql,args)=>{if(sql.startsWith("SELECT"))return {rows:[x]};if(sql.includes("state='processing'"))x.state="processing";return {rows:[x]}}};
+ await g.submit(pool,{key:"fake"},x);assert.equal(sent.amountCents,9000);assert.equal(x.state,"processing");
+ const entries=[];await p.releaseHold({query:async(sql,args)=>entries.push(args)},{...base,user_id:3,internal_hold_cents:2000},"Negado");assert.equal(entries[0][1]+entries[1][1],10000);
+ // A real under-minimum receipt is retained for review, then credited exactly once by explicit exception.
+ let actual={id,user_id:1,kind:"deposit",provider:"gladepay",provider_id:"GP2",crypto_network:"TRC20",crypto_address:"test",amount_cents:10840,crypto_quote_units:"2000000000",crypto_min_units:"2000000000",state:"pending",credited_cents:null};
+ let credits=[];
+ global.fetch=async()=>({ok:true,json:async()=>({id:"GP2",reference:id,type:"DEPOSIT",cryptoCurrency:"USDT",cryptoNetwork:"TRC20",cryptoAddress:"test",status:"SETTLED",cryptoDeliveryAmount:"1000000000"})});
+ const db={query:async(sql,a)=>{if(sql.startsWith("SELECT"))return {rows:[{...actual}]};if(sql.startsWith("INSERT INTO pix_deposit_ledger"))credits.push(a[2]);if(sql.startsWith("UPDATE pix_operations")){actual={...actual,state:a[1],crypto_received_units:a[5],credited_cents:a[6],under_minimum:a[8],approved_by:a[9]};return {rows:[actual]}}return {rows:[]}}};
+ const helpers={tx:async(_,fn)=>fn(db),lock:async()=>{},releaseHold:async()=>{}};
+ await g.refresh({}, {key:"fake"},actual,"GP2",helpers);assert.equal(actual.state,"review");assert.equal(actual.under_minimum,true);assert.equal(credits.length,0);
+ await g.refresh({}, {key:"fake"},actual,"GP2",helpers,9);assert.equal(actual.state,"confirmed");assert.equal(actual.approved_by,9);assert.deepEqual(credits,[5420]);
+ await g.refresh({}, {key:"fake"},actual,"GP2",helpers);assert.equal(credits.length,1);
+ console.log("PASS limites, taxa em centavos, conversão USDT, envio líquido, reserva integral, recebimento abaixo do mínimo e regularização.");
+})().catch(e=>{console.error(e);process.exitCode=1});

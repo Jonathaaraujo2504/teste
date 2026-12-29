@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const F=require('../site-finance');let handler;
+const auth=()=>{},admin=()=>{},calls=[];
+const db={query:async(sql,params)=>{calls.push([sql,params]);return {rows:sql===F.EXTRACT?[{total_count:1}]:sql===F.BALANCES?[{customers:2}]:[]}},release(){calls.push(['release'])}};
+F.install({app:{get:(p,...h)=>{assert.equal(p,'/api/admin/finance');assert.equal(h[0],auth);assert.equal(h[1],admin);handler=h[2]}},pool:{connect:async()=>db},requireAuth:auth,requireAdmin:admin,asyncRoute:f=>f});
+const sandbox={};vm.createContext(sandbox);vm.runInContext(fs.readFileSync('public/site-finance-ui.js','utf8'),sandbox);
+const rows=[{scope:'cash',category:'deposit',method:'Pix',in_cents:25000},{scope:'cash',category:'withdraw',out_cents:9000,fee_cents:1000},{scope:'cash',category:'deposit_refund',out_cents:2500},{scope:'cash',category:'withdraw_refund',in_cents:900,fee_cents:-100},{scope:'sale',category:'sale',in_cents:15000,count:1},{scope:'internal',category:'mines',in_cents:1200,out_cents:2000}];
+const sum=sandbox.siteFinanceTotals(rows);
+assert.equal(sum.inflow,25900);assert.equal(sum.outflow,11500);assert.equal(sum.net,14400);assert.equal(sum.fees,900);assert.equal(sum.sales,15000);assert.equal(sum.gameIn,2000);assert.equal(sum.gameOut,1200);
+assert.match(F.EVENTS,/pix_deposit_ledger/);assert.match(F.EVENTS,/amount_cents-p.fee_cents/);assert.match(F.EVENTS,/retail_claim_audit/);assert.match(F.BALANCES,/purchased_cycles/);
+(async()=>{let code=200,body;const res={status(n){code=n;return this},set(){return this},json(b){body=b;return this}};await handler({query:{period:'day',type:'cash',q:"a' OR 1=1",page:'2'}},res);assert.equal(body.page,2);assert.equal(body.count,1);assert.deepEqual(calls.find(([q])=>q===F.EXTRACT)[1],['day','cash',"a' OR 1=1",25]);assert.equal(calls[0][0],'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');assert.equal(calls.at(-2)[0],'COMMIT');await handler({query:{period:'bad'}},res);assert.equal(code,400);console.log('PASS financeiro geral: autorização, filtros, separação de caixa, taxas, estornos, transação somente leitura e paginação')})().catch(e=>{console.error(e);process.exit(1)});

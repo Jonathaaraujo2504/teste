@@ -40,6 +40,7 @@ async function query(sql,args=[]){
  if(sql.startsWith("UPDATE promo_wallets")){rewardBalance=args[1];return rows([])}
  if(sql.startsWith("SELECT id FROM retail_checkin_config"))return rows([{id:1}]);
  if(sql.startsWith("SELECT active,start_date"))return rows([{active:true,reward_cents:50,cycle_day:1,days:7,now_time:"12:00",opens:"00:00",closes:"23:59",today:"2026-12-25"}]);
+ if(sql.startsWith("INSERT INTO retail_claim_audit")){assert.equal(args[2],args[3]*350);return rows([])}
  if(sql.startsWith("INSERT INTO retail_checkins"))return rows(claims++?[]:[{id:1}]);
  if(sql.startsWith("SELECT id,total_cents FROM retail_orders"))return rows(resultOrder&&resultOrder.status==="paid"&&resultOrder.wallet_paid_cents===0&&args[1]===2?[resultOrder]:[]);
  if(sql.startsWith("SELECT new_cents FROM retail_payment_corrections"))return rows(previousNote?[previousNote]:[]);
