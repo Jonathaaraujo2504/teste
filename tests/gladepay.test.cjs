@@ -1,0 +1,18 @@
+const assert=require("node:assert/strict");
+const g=require("../gladepay");
+assert.equal(g.credit("1852000000","1852000000",10000),10000);
+assert.equal(g.credit("926000000","1852000000",10000),5000);
+assert.equal(g.credit("3704000000","1852000000",10000),20000);
+assert.throws(()=>g.credit("123","0",10000));
+assert.throws(()=>g.credit("1.5","10",10000));
+assert.equal(g.config({GLADEPAY_ENABLE_DEPOSITS:"true"}).deposit,false);
+assert.equal(g.config({GLADEPAY_ENABLE_DEPOSITS:"true",GLADEPAY_API_KEY:"fake"}).deposit,true);
+assert.equal(g.address("TRC20","TupnJZ8gRiFh1y5QTEwgKLHh2LWLaTbeYg"),"TupnJZ8gRiFh1y5QTEwgKLHh2LWLaTbeYg");
+assert.throws(()=>g.address("ERC20","TupnJZ8gRiFh1y5QTEwgKLHh2LWLaTbeYg"));
+const x={id:"operation-1",kind:"deposit",provider_id:"GP1",crypto_network:"TRC20",crypto_address:"test"};
+const p={id:"GP1",reference:"operation-1",type:"DEPOSIT",cryptoCurrency:"USDT",cryptoNetwork:"TRC20",cryptoAddress:"test"};
+g.identity(x,p,"GP1");
+assert.throws(()=>g.identity(x,{...p,reference:"other"},"GP1"));
+assert.throws(()=>g.identity(x,{...p,cryptoCurrency:"BTC"},"GP1"));
+g.identity({...x,kind:"withdraw",amount_cents:10000},{...p,type:"WITHDRAWAL",amountCents:10000},"GP1");
+console.log("GladePay: conversão, configuração e identidade verificadas.");
