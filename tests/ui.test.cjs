@@ -61,7 +61,7 @@ const catalog=vm.runInContext("productCard(catalogDemo)",context);
 for(const label of ["catalog-card","catalog-has-photo","R$","100,00","30 dias","Resgate de teste / dia","5,00","3 pontos","buyRetail(4,this)"])assert.ok(catalog.includes(label),label);
 assert.match(catalog,/Produto &lt;teste&gt;/);
 assert.doesNotMatch(catalog,/disabled/);
-assert.match(vm.runInContext("productCard({...catalogDemo,image_url:'javascript:alert(1)'})",context),/Sem imagem/);
+assert.match(vm.runInContext("productCard({...catalogDemo,image_url:'javascript:alert(1)'})",context),/Imagem ilustrativa/);
 assert.doesNotMatch(vm.runInContext("productCard({...catalogDemo,image_url:'javascript:alert(1)'})",context),/javascript:/);
 assert.match(vm.runInContext("productCard({...catalogDemo,stock:0})",context),/disabled/);
 vm.runInContext('user.preview=true',context);
