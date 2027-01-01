@@ -1,3 +1,4 @@
+const bcExtensions=require("./bc-extensions");
 const registrationSecurity=require('./registration-security');
 const smsSecurity=require('./sms-security');
 const gameFinance=require("./game-finance");
@@ -47,7 +48,7 @@ const adminVersion = adminEnabled
   : null;
 
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "3mb" }));
 app.use(session({
   store: new PgSession({ pool, createTableIfMissing: true }),
   secret: SESSION_SECRET,
@@ -132,6 +133,7 @@ async function init() {
   await crash.init(pool);
   await welcome.init(pool);
   await announcement.init(pool);
+  await bcExtensions.init(pool);
   // Nunca criar uma conta administrativa com credenciais padrão públicas.
   if (!adminEnabled) {
     console.warn("ADMIN desativado: configure ADMIN_EMAIL e ADMIN_PASSWORD (8 a 72 bytes) nas variáveis do serviço Railway.");
@@ -244,6 +246,7 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
   const email = normalizeEmail(req.body.email);
   if(typeof name!=="string"||!name.trim()||name.trim().length>80||typeof surname!=="string"||surname.length>100||typeof phone!=="string"||phone.length>40||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email||"")||typeof password!=="string"||password.length<8||Buffer.byteLength(password)>72)
     return res.status(400).json({error:"Informe nome, e-mail válido e senha com pelo menos 8 caracteres."});
+  if (email.endsWith("@demo.invalid")) return res.status(409).json({error:"Domínio reservado a demonstrações."});
   if (ADMIN_EMAIL && email === ADMIN_EMAIL) return res.status(409).json({error:"Este e-mail já está reservado. Use a opção Entrar."});
   const verifiedPhone=await registrationSecurity.verify(req,pool,email);
   const code = require("crypto").randomBytes(4).toString("hex").toUpperCase();
@@ -271,6 +274,7 @@ app.post("/api/register", asyncRoute(async(req,res)=>{
 }));
 app.post("/api/login", asyncRoute(async(req,res)=>{
   const {email,password}=req.body;
+  if(await bcExtensions.demoLogin(pool,req,res,normalizeEmail(email),password))return;
   const r=await pool.query("SELECT * FROM users WHERE LOWER(TRIM(email))=$1",[normalizeEmail(email)]);
   if(!r.rowCount || (r.rows[0].role==="admin" && !isAdmin(r.rows[0])) || typeof password!=="string" || !(await bcrypt.compare(password,r.rows[0].password_hash))) return res.status(401).json({error:"E-mail ou senha incorretos."});
   if(r.rows[0].role==="customer"&&r.rows[0].blocked)return res.status(403).json({error:"Conta bloqueada. Entre em contato com o suporte."});
@@ -396,10 +400,11 @@ app.patch("/api/admin/support/:id",requireAuth,requireAdmin,asyncRoute(async(req
   const r=await pool.query("UPDATE support_conversations SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING id,status,updated_at",[req.body.status,conversation.id]);
   res.json(r.rows[0]);
 }));
+bcExtensions.install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute,express});
 app.use("/api", (req,res)=>res.status(404).json({error:"Função não disponível nesta versão de loja."}));
 app.get(["/admin","/admin.html"], (req,res)=>res.redirect("/"));
 app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:false,setHeaders:res=>res.setHeader("Cache-Control","no-store")}));
 app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{if(err.registrationSafe)return res.status(err.status).json({error:err.message});console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
-init().then(()=>{payments.startReconciliation(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Brand Capital rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
+init().then(()=>{payments.startReconciliation(pool);bcExtensions.start(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Brand Capital rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
