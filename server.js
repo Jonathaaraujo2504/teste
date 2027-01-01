@@ -107,11 +107,11 @@ async function init() {
     CREATE INDEX IF NOT EXISTS support_messages_unread_idx ON support_messages(conversation_id,sender_role) WHERE read_at IS NULL;
   `);
   await pool.query(`INSERT INTO site_settings(setting_key,setting_value) VALUES
-    ('site_name','Just Invest'),('site_description','Sua plataforma de vendas'),
+    ('site_name','Brand Capital'),('site_description','Sua plataforma de vendas'),
     ('support_email',''),('currency','BRL'),('display_usd_brl','5.42')
     ON CONFLICT(setting_key) DO NOTHING`);
   // Migrate only the old default brand; preserve customer accounts and custom settings.
-  await pool.query("UPDATE site_settings SET setting_value='Just Invest' WHERE setting_key='site_name' AND UPPER(BTRIM(setting_value))='TESTE'");
+  await pool.query("UPDATE site_settings SET setting_value='Brand Capital' WHERE setting_key='site_name' AND UPPER(BTRIM(setting_value)) IN ('TESTE','JUST INVEST')");
   await whatsapp.installDefaults(pool);
   await store.init(pool);
   await registrationSecurity.init(pool);
@@ -211,7 +211,7 @@ function startSession(req,res,user,status=200,extra={}) {
   });
 }
 
-app.get("/api/health", (req,res) => res.json({ok:true, app:"Just Invest"}));
+app.get("/api/health", (req,res) => res.json({ok:true, app:"Brand Capital"}));
 app.get("/api/site-config", asyncRoute(async(req,res)=>{
   const r=await pool.query("SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN ('site_name','site_description','support_email','display_usd_brl')");
   res.json(Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value])));
@@ -402,4 +402,4 @@ app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:fa
 app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{if(err.registrationSafe)return res.status(err.status).json({error:err.message});console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
-init().then(()=>{payments.startReconciliation(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Just Invest rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
+init().then(()=>{payments.startReconciliation(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Brand Capital rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});

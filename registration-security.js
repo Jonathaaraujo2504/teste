@@ -43,7 +43,7 @@ function install(app,pool,asyncRoute){
   if(req.session.registrationEmail?.sentAt>Date.now()-60000)throw error('Aguarde 60 segundos antes de reenviar.',429);
   await limit(pool,'otp-ip:'+req.ip,10,3600);await limit(pool,'otp-email:'+email,3,900);await robot(req);
   const code=String(crypto.randomInt(100000,1000000)),salt=crypto.randomBytes(24).toString('hex');
-  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.REGISTRATION_EMAIL_FROM,to:[email],subject:'Código de cadastro — Just Invest',text:'Seu código de verificação é '+code+'. Ele expira em 10 minutos. Se você não solicitou, ignore.'}),signal:AbortSignal.timeout(10000)});
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.REGISTRATION_EMAIL_FROM,to:[email],subject:'Código de cadastro — Brand Capital',text:'Seu código de verificação é '+code+'. Ele expira em 10 minutos. Se você não solicitou, ignore.'}),signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw error('Não foi possível enviar o código. Tente mais tarde.',502);
   req.session.registrationEmail={email,salt,digest:hash(salt+code),sentAt:Date.now(),expires:Date.now()+600000,attempts:0};res.json({ok:true})
  }))

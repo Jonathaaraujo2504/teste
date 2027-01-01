@@ -1,4 +1,4 @@
-const DEFAULTS={enabled:true,title:"Bem-vindo à Just Invest!",message:"Conheça nossa loja, acompanhe seus produtos e aproveite os recursos da sua conta.",image:null};
+const DEFAULTS={enabled:true,title:"Bem-vindo à Brand Capital!",message:"Conheça nossa loja, acompanhe seus produtos e aproveite os recursos da sua conta.",image:null};
 const MAX_IMAGE_BYTES=600000;
 const bad=message=>Object.assign(new Error(message),{status:400});
 function imageData(value){
@@ -25,7 +25,7 @@ async function init(pool){
  );`);
  await pool.query("INSERT INTO homepage_announcement(id,enabled,title,message) VALUES(1,$1,$2,$3) ON CONFLICT(id) DO NOTHING",[DEFAULTS.enabled,DEFAULTS.title,DEFAULTS.message]);
  // Only rename text containing the legacy brand token; custom images stay unchanged.
- await pool.query("UPDATE homepage_announcement SET title=replace(title,'TESTE','Just Invest'),message=replace(message,'TESTE','Just Invest') WHERE id=1 AND (title LIKE '%TESTE%' OR message LIKE '%TESTE%')");
+ await pool.query("UPDATE homepage_announcement SET title=replace(replace(title,'TESTE','Brand Capital'),'Just Invest','Brand Capital'),message=replace(replace(message,'TESTE','Brand Capital'),'Just Invest','Brand Capital') WHERE id=1 AND (title LIKE '%TESTE%' OR message LIKE '%TESTE%' OR title LIKE '%Just Invest%' OR message LIKE '%Just Invest%')");
 }
 async function read(db){
  const r=await db.query("SELECT enabled,title,message,image FROM homepage_announcement WHERE id=1");
