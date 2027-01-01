@@ -28,7 +28,7 @@ async function renderTeamReferrals(c,t){
  c.innerHTML=teamMarkup(d);paintTeamMembers(d.members||[]);
  $$("[data-team-level]").forEach(b=>b.onclick=()=>{teamLevel=Number(b.dataset.teamLevel);paintTeamMembers(d.members||[])});
  $("#teamRules").onclick=()=>$("#teamRulesDialog").showModal();$("#teamCloseRules").onclick=()=>$("#teamRulesDialog").close();
- $("#teamCopyCode").onclick=()=>teamCopy(d.referral_code);$("#teamCopyLink").onclick=()=>teamCopy($("#teamLink").value);$("#teamShare").onclick=async()=>{const url=$("#teamLink").value;if(navigator.share){try{await navigator.share({title:siteConfig.site_name||"Just Invest",url})}catch{}}else await teamCopy(url)};
+ $("#teamCopyCode").onclick=()=>teamCopy(d.referral_code);$("#teamCopyLink").onclick=()=>teamCopy($("#teamLink").value);$("#teamShare").onclick=async()=>{const url=$("#teamLink").value;if(navigator.share){try{await navigator.share({title:siteConfig.site_name||"Brand Capital",url})}catch{}}else await teamCopy(url)};
  }catch(e){if(t===renderGeneration)c.innerHTML=blank(esc(e.message))}
 }
 async function renderTeamConfig(c,t){

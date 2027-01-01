@@ -1,0 +1,99 @@
+/* Brand Capital visual identity — additive branding, layout and team themes preserved. */
+:root{--bc-navy:#081d37;--bc-teal:#007f96;--bc-gold:#d6ad61;--bc-ink:#152a44}
+:is(.brand-mark,.client-brand-icon,.showcase-brand b){
+  color:transparent!important;background:#f8fcff url('/brand-capital-logo.webp') center 29%/190% auto no-repeat!important;
+  border:1px solid #dfeaf1!important;box-shadow:0 3px 12px #071a3424!important;flex-shrink:0;
+  overflow:hidden;text-indent:-9999px;
+}
+.showcase-brand b{width:37px;height:37px;padding:0;display:block;border-radius:10px}
+.auth-brand .brand-mark{width:43px;height:43px}
+body[data-loyalty-team] .client-brand-icon,.admin-theme .brand .brand-mark{background:#f8fcff url('/brand-capital-logo.webp') center 29%/190% auto no-repeat!important;border-color:#e4edf4!important;box-shadow:0 3px 12px #091a2b3d!important}
+.client-brand-icon:after{display:none!important}
+.client-brand strong{letter-spacing:-.045em!important;font-weight:800!important}
+.admin-theme .brand b{font-size:17px!important;letter-spacing:-.035em!important;white-space:nowrap}
+.admin-theme .sidebar .brand{gap:9px}
+.admin-theme .brand small{letter-spacing:.07em!important;font-size:9px!important}
+.auth-showcase{background:radial-gradient(ellipse at 86% 60%,#123e58 0%,transparent 66%),linear-gradient(145deg,#07172c,#102940)!important}
+.showcase-copy h2 em{color:#7bdfdf!important}
+.showcase-art{min-height:240px;overflow:hidden}
+.brand-showcase-art{width:min(100%,480px);max-height:300px;object-fit:contain;display:block;position:relative;z-index:2;filter:drop-shadow(0 13px 20px #0005);border-radius:14px}
+.showcase-art .floating-device,.showcase-art .orbit,.showcase-art .floating-tag{display:none}
+#auth .primary{background:linear-gradient(110deg,#133a68,#087f96)!important;box-shadow:0 7px 17px #007f9625!important}
+#auth .tab.active{color:#087f96!important}
+#auth .auth-card input:focus{border-color:#087f96;box-shadow:0 0 0 3px #087f9618}
+.auth-brand h1{font-size:20px!important;color:var(--bc-ink)}
+.neon-home-hero,.catalog-hero-new{overflow:hidden}
+.neon-hero-copy h1,.catalog-intro h1{letter-spacing:-.045em}
+.team-dashboard-art .team-logo-glass{border:1px solid #ffffff50;box-shadow:0 12px 30px #0003,inset 0 0 20px #ffffff12}
+.neon-home-hero .team-hero-stage:after{content:"";position:absolute;right:13px;bottom:12px;width:62px;height:40px;border-radius:8px;background:#fff url('/brand-capital-logo.webp') center/contain no-repeat;opacity:.94;box-shadow:0 3px 10px #0002}
+.catalog-media.catalog-has-photo{aspect-ratio:2.1;min-height:165px;background:#102234!important}
+.catalog-media.catalog-has-photo img{object-fit:contain!important}
+.catalog-card{box-shadow:0 8px 22px #10274612!important}
+.catalog-category{max-width:80%;background:#102334e8!important}
+.catalog-no-photo{background:#102334df;border:1px solid #ffffff25;border-radius:7px;padding:4px 7px;color:#e3edf4!important;z-index:1}
+.catalog-media:not(.catalog-has-photo) .catalog-media-art{background:linear-gradient(120deg,#0b2035a0,#0b203565),url('/brand-capital-cover.webp') center/cover no-repeat}
+.catalog-media:not(.catalog-has-photo) .catalog-media-art>*{display:none}
+.admin-theme .sidebar{background:radial-gradient(ellipse at 10% 3%,#124c6260,transparent 36%),linear-gradient(165deg,#081a2e,#101f39 80%,#102d40)!important}
+.admin-theme #nav .nav-item.active{background:linear-gradient(100deg,#14507b,#15465a)!important;box-shadow:inset 3px 0 #72d9e5,0 6px 15px #020d2630!important}
+.admin-theme .topbar{border-bottom-color:#cfe1e8!important}
+.admin-theme .topbar .crumb b{color:#08768a!important}
+.sandbox-bar{border-color:#326177!important;background:#0a2335f5!important}
+.sandbox-bar .sandbox-brand-copy strong{color:#e6f8ff!important;font-size:12px}
+.sandbox-bar .sandbox-brand-copy small{color:#7bd5dd!important;font-size:9px;letter-spacing:.04em}
+.sandbox-bar .sandbox-brand-copy:before{content:"";display:block;width:100%;height:64px;background:#f9fcff url('/brand-capital-logo.webp') center/contain no-repeat;border-radius:7px;margin-bottom:8px}
+.sandbox-bar .sandbox-more{background:#134a5d!important;border-color:#397e8d!important;color:#effcff!important}
+@media(min-width:761px){.auth-showcase{min-height:640px}}
+@media(max-width:760px){.brand-showcase-art{display:none}.showcase-art{min-height:0}.client-brand-icon,.auth-brand .brand-mark{background-size:190% auto!important}.catalog-media.catalog-has-photo{aspect-ratio:2.2;min-height:125px}}
+@media(max-width:700px){.client-brand strong{font-size:15px!important}.neon-home-hero .team-hero-stage:after{width:45px;height:30px;right:6px;bottom:6px}.sandbox-bar .sandbox-brand-copy:before{display:none}.sandbox-bar .sandbox-brand-copy{width:99px}.sandbox-bar .sandbox-brand-copy strong{font-size:10px}}
+@media(max-width:360px){.client-brand strong{font-size:13px!important}.client-brand-icon{width:29px;height:29px}}
+/* Keep the small monogram free of the wordmark; use the complete lockup at larger sizes. */
+:is(.brand-mark,.client-brand-icon,.showcase-brand b),body[data-loyalty-team] .client-brand-icon,.admin-theme .brand .brand-mark{background-size:235% auto!important;background-position:center 15%!important}
+body[data-loyalty-team="nokia"] .catalog-showcase .catalog-balance small{color:#426385!important}
+body[data-loyalty-team="apple"] .catalog-showcase .catalog-balance small{color:#78304b!important}
+body[data-loyalty-team="samsung"] .catalog-showcase .catalog-balance small{color:#f0d7a1!important}
+@media(min-width:1051px) and (max-width:1550px){.admin-theme .ops-shortcut-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Original studio illustration, no third-party product branding. */
+body .customer-app .catalog-hero.catalog-hero-new,body[data-loyalty-team] .customer-app .catalog-hero.catalog-hero-new{
+  background-image:linear-gradient(90deg,#081c37f5 0%,#0b2b4bb8 37%,#0b263342 65%,transparent),url('/brand-capital-technology.webp')!important;
+  background-size:cover!important;background-position:center 55%!important;background-repeat:no-repeat!important;
+}
+body[data-loyalty-team="samsung"] .customer-app .catalog-hero.catalog-hero-new{background-image:linear-gradient(90deg,#1d140cf5 0%,#38260ee0 32%,#4c341633 66%,transparent),url('/brand-capital-technology.webp')!important}
+body[data-loyalty-team="apple"] .customer-app .catalog-hero.catalog-hero-new{background-image:linear-gradient(90deg,#381020f5 0%,#5f2339d9 35%,#5f233944 65%,transparent),url('/brand-capital-technology.webp')!important}
+body[data-loyalty-team] .customer-app .catalog-hero.catalog-hero-new .catalog-intro :is(h1,p){color:#fff!important}
+.catalog-hero-new .catalog-hero-art{right:12px;bottom:10px;top:auto;width:auto;height:auto;display:block}
+.catalog-hero-new .catalog-hero-art .catalog-hero-orbit,.catalog-hero-new .catalog-hero-art .catalog-hero-symbol{display:none}
+.catalog-hero-new .catalog-hero-art:after{content:"Imagem ilustrativa";background:#081b31d9;color:#eef8fc;border:1px solid #ffffff30;padding:4px 8px;border-radius:6px;font-size:10px;display:block}
+@media(max-width:700px){body .customer-app .catalog-hero.catalog-hero-new{background-position:66% center!important}.catalog-hero-new .catalog-hero-art:after{font-size:9px}}
+
+/* Transparent compact monogram: no container, no cropped wordmark. */
+#app .client-header .client-brand-icon,
+#app.admin-theme .sidebar .brand .brand-mark,
+#auth .showcase-brand b{
+  background:transparent url('/brand-capital-monogram.webp') center/142% auto no-repeat!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  color:transparent!important;overflow:hidden;text-indent:-9999px;
+  flex:0 0 auto;
+}
+#app .client-header .client-brand-icon{
+  width:40px;height:40px;min-width:40px;min-height:40px;
+  filter:drop-shadow(0 1px 2px #07182e42);
+}
+#app.admin-theme .sidebar .brand .brand-mark{width:44px;height:44px}
+#auth .showcase-brand b{width:37px;height:37px}
+#app .client-header .client-brand-icon::after,
+#app .client-header .client-brand-icon::before{display:none!important;content:none!important}
+#auth .auth-brand .brand-mark{
+  background:transparent url('/brand-capital-monogram.webp') center/142% auto no-repeat!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  filter:brightness(.62) saturate(1.15);
+}
+.neon-home-hero .team-hero-stage:after{
+  background:transparent url('/brand-capital-monogram.webp') center/142% auto no-repeat!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  width:48px;height:42px;opacity:.98;
+}
+@media(max-width:700px){
+  #app .client-header .client-brand-icon{width:36px;height:36px;min-width:36px;min-height:36px}
+  .neon-home-hero .team-hero-stage:after{width:34px;height:32px}
+}
+@media(max-width:360px){#app .client-header .client-brand-icon{width:30px;height:30px;min-width:30px;min-height:30px}}

@@ -1,4 +1,4 @@
-/* Just Invest — Neo commerce. The existing interaction and account structure stays unchanged. */
+/* Brand Capital — Neo commerce. The existing interaction and account structure stays unchanged. */
 :root{--neo-ink:#14213d;--neo-muted:#62728e;--neo-navy:#09142d;--neo-blue:#235ef1;--neo-cyan:#30dafa;--neo-purple:#7850e7;--neo-paper:#eef3fb}
 body.client-mode{background:#071227;background-image:radial-gradient(ellipse at 12% 9%,#1d3d8a64,transparent 36%),radial-gradient(ellipse at 94% 80%,#34307065,transparent 44%);background-attachment:fixed;color:var(--neo-ink)}
 .customer-app{--ink:#172a4a;--soft:#65748c;--accent:#235ef1;--paper:#eef3fb}
@@ -374,7 +374,7 @@ body.client-mode{background:#071227;background-image:radial-gradient(ellipse at 
 @media(max-width:600px){.whatsapp-float{right:13px;bottom:calc(92px + env(safe-area-inset-bottom,0px))}.whatsapp-float>button{width:52px;height:52px}.whatsapp-menu{max-height:calc(100dvh - 180px);overflow:auto}}
 @media(prefers-reduced-motion:reduce){.whatsapp-menu,.whatsapp-float>button::after{animation:none}}
 
-/* Branded loyalty identities (Just Invest remains the primary store identity). */
+/* Branded loyalty identities (Brand Capital remains the primary store identity). */
 body.client-mode[data-loyalty-team="nokia"]{--team-bg:#061638;--team-deep:#092a6a;--team-accent:#1558d7;--team-bright:#83bcff;--team-paper:#eef4ff;--team-panel:#dae8ff;--team-secondary:#254b9a;--team-glow:#397bdf;--team-ink:#123367}
 body.client-mode[data-loyalty-team="samsung"]{--team-bg:#080f1c;--team-deep:#17283d;--team-accent:#374f69;--team-bright:#e5cc98;--team-paper:#f0f3f5;--team-panel:#e1e6eb;--team-secondary:#526474;--team-glow:#d9bd87;--team-ink:#192b40}
 body.client-mode[data-loyalty-team="apple"]{--team-bg:#111318;--team-deep:#282d37;--team-accent:#4a5260;--team-bright:#f5f7fa;--team-paper:#f1f2f4;--team-panel:#e0e4e9;--team-secondary:#4a6470;--team-glow:#aab8ca;--team-ink:#252c37}
