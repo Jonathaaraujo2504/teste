@@ -7,6 +7,9 @@ assert.equal(team.amount(12000,100),120);
 const ledger=new Map(),rows=rows=>({rows,rowCount:rows.length});
 let rates=[500,300,100];
 const db={async query(sql,args=[]){
+ if(sql.startsWith("SELECT COALESCE(SUM(wallet_paid_cents)"))return rows([{total:0}]);
+ if(sql.startsWith("SELECT u.id,COALESCE"))return rows([]);
+ if(sql.startsWith("SELECT * FROM vip_levels"))return rows([]);
  if(sql.startsWith("WITH RECURSIVE parents")){assert.match(sql,/a.level<3/);assert.match(sql,/NOT p.id=ANY/);return rows([{id:9,level:1},{id:8,level:2},{id:7,level:3}])}
  if(sql.startsWith("SELECT rates"))return rows([{rates}]);
  if(sql.startsWith("INSERT INTO team_referral_simulations")){assert.match(sql,/ON CONFLICT/);const key=[args[0],args[3],args[4],args[5]].join(":");if(!ledger.has(key))ledger.set(key,args);return rows([])}

@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const vip=require('../vip'),rules=require('../payment-rules');
+const data=Array.from({length:7},(_,i)=>({level:i+1,enabled:true,own_cents:(i+1)*1000,referrals:i+1,ref_spend_cents:1000,checkin_cents:i*100,weekly_cents:0,monthly_cents:0,withdraw_fee_bps:[1000,950,879,800,700,600,500][i],rank_reward_cents:i*500,coupon_cents:100,coupon_bps:1250,commission_bps:i>=3?[525,300,200]:null}));
+const rows=vip.validateLevels(data);
+assert.equal(rows[1].withdraw_fee_bps,950);
+assert.equal(rows[2].withdraw_fee_bps,879);
+assert.equal(rules.fee(10000,950),950);
+assert.equal(rules.fee(10000,879),879);
+assert.throws(()=>vip.validateLevels(data.map((r,i)=>i===2?{...r,withdraw_fee_bps:951}:r)));
+assert.equal(rows[0].rank_reward_cents,0);
+const awards=new Map();
+const db={query:async(sql,a)=>{if(sql.startsWith('SELECT COALESCE'))return {rows:[{total:4000}]};if(sql.startsWith('SELECT u.id'))return {rows:Array.from({length:4},()=>({total:1000}))};if(sql.startsWith('SELECT * FROM vip_levels'))return {rows};if(sql.startsWith('INSERT INTO vip_rank_awards')){if(!awards.has(a[1]))awards.set(a[1],a);return {rows:[]}};throw Error(sql)}};
+(async()=>{assert.equal(await vip.withdrawalRate(db,1),800);assert.deepEqual(await vip.commissionRates(db,1,[500,300,200]),[525,300,200]);const p=await vip.progress(db,1);await vip.syncAwards(db,1,p);await vip.syncAwards(db,1,p);assert.equal(awards.size,4);assert.deepEqual(awards.get(2),[1,2,0,0,1250]);console.log('PASS benefícios VIP: taxas decimais, comissões, recompensa única e níveis sequenciais')})().catch(e=>{console.error(e);process.exit(1)});
