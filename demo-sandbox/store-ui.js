@@ -69,7 +69,7 @@ function neonProfile(p){
  return `<section class="neon-profile">
  <section class="profile-hero" aria-labelledby="profileTitle">
   <div class="profile-hero-top"><h1 id="profileTitle">Meu perfil<span>.</span></h1><button type="button" class="profile-hero-edit" onclick="go('personal')">${ico("settings")} Editar perfil</button></div>
-  <div class="profile-hero-main"><div class="profile-orbit-avatar" aria-hidden="true"><div class="profile-avatar-inner">${esc(initials)}</div></div><div class="profile-hero-info"><h2>${esc(fullName)}</h2><p>${esc(p.email||"")}</p><div class="profile-hero-meta">${Number.isSafeInteger(id)&&id>0?`<button class="copy-id" onclick="copyCustomerId(${id})" title="Copiar ID">ID #${id} ⧉</button>`:""}${joined?`<span>Desde ${esc(joined)}</span>`:""}</div></div></div>
+  <div class="profile-hero-main"><div class="profile-orbit-avatar" aria-hidden="true"><div class="profile-avatar-inner">${esc(initials)}</div></div><div class="profile-hero-info"><h2>${esc(fullName)}</h2><div class="profile-hero-meta">${Number.isSafeInteger(id)&&id>0?`<button class="copy-id" onclick="copyCustomerId(${id})" title="Copiar ID">ID #${id} ⧉</button>`:""}${joined?`<span>Desde ${esc(joined)}</span>`:""}</div></div></div>
  </section>
  <div class="neon-section-heading profile-section-title"><h2>Minha carteira</h2><button class="client-link" onclick="go('wallet')">Ver movimentações ›</button></div>
  ${rewardBalanceCard()}
