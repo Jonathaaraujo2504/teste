@@ -13,23 +13,48 @@
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstall=e});
  if(!location.pathname.startsWith('/demo')&&'serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/bc-sw.js').catch(()=>{});
  function keyBytes(s){const str=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));return Uint8Array.from(str,x=>x.charCodeAt(0))}
+ const isApple=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const isDemo=()=>!!document.querySelector('.sandbox-bar')||location.pathname.startsWith('/demo');
+ async function getPushWorker(){if(!('serviceWorker' in navigator)||!window.isSecureContext)throw Error('Abra a plataforma por HTTPS.');return Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(Error('Aplicativo ainda não iniciou. Reabra a plataforma.')),6000))])}
  async function enablePush(){
-  if(!noticeData?.push_public_key)throw Error('Notificações do aparelho ainda não configuradas pelo administrador.');
-  if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))throw Error('Instale o aplicativo na tela inicial ou use um navegador compatível.');
-  const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('Permissão não concedida. Confira as configurações do aparelho.');
-  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(noticeData.push_public_key)});
-  await api('/bc/push',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});toast('Notificações do aparelho ativadas.');
+  if(isDemo()){sessionStorage.setItem('bc-demo-push','on');return 'Ativado na demonstração. Nenhuma mensagem real será enviada.'}
+  if(isApple()&&!standalone())throw Error('No iPhone, abra no Safari, use Compartilhar > Adicionar à Tela de Início e depois abra pelo ícone instalado.');
+  if(!noticeData?.push_public_key)throw Error('Servidor de notificações ainda indisponível. Tente novamente após o deploy.');
+  if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))throw Error('Este navegador não oferece Web Push.');
+  const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('Permissão não concedida. Abra Ajustes > Notificações e permita os avisos da Brand Capital.');
+  const reg=await getPushWorker(),key=keyBytes(noticeData.push_public_key);let sub=await reg.pushManager.getSubscription();
+  if(sub?.options?.applicationServerKey){const old=new Uint8Array(sub.options.applicationServerKey);if(old.length!==key.length||old.some((v,i)=>v!==key[i])){await api('/bc/push',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe();sub=null}}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  await api('/bc/push',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});return 'Notificações ativadas neste aparelho.';
  }
+ async function pushStatus(){
+  if(isDemo())return sessionStorage.getItem('bc-demo-push')==='on'?'Ativado (simulação)':'Desativado (simulação)';
+  if(isApple()&&!standalone())return 'Instale o app na tela de início do iPhone para permitir notificações.';
+  if(!noticeData?.push_public_key)return 'Servidor de notificações indisponível.';
+  if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))return 'Navegador não compatível.';
+  if(Notification.permission==='denied')return 'Permissão bloqueada nos ajustes do aparelho.';
+  const reg=await getPushWorker(),sub=await reg.pushManager.getSubscription();if(!sub)return 'Desativado neste aparelho.';
+  const state=await api('/bc/push/status',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})});return state.active?'Ativado neste aparelho.':'Não registrado. Toque em Ativar.';
+ }
+ async function disablePush(){
+  if(isDemo()){sessionStorage.removeItem('bc-demo-push');return 'Desativado (simulação).'}
+  if(!('serviceWorker' in navigator))return 'Nenhuma inscrição neste aparelho.';
+  const reg=await navigator.serviceWorker.getRegistration('/'),sub=await reg?.pushManager.getSubscription();if(sub){await api('/bc/push',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}return 'Notificações desativadas neste aparelho.';
+ }
+ async function testPush(){if(isDemo())return 'Teste simulado recebido. Avisos reais exigem instalação em aparelho compatível.';const reg=await getPushWorker(),sub=await reg.pushManager.getSubscription();if(!sub)throw Error('Ative as notificações primeiro.');await api('/bc/push/test',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})});return 'Teste aceito pelo serviço de entrega. Confira a central de notificações do aparelho.'}
  async function refreshNotices(){
   if(!user||user.role!=='customer'||user.preview)return;
   try{const n=await api('/bc/notifications');if(!user||user.role!=='customer')return;noticeData=n;const badge=$('#bcUnread');if(badge){badge.textContent=n.unread>99?'99+':n.unread;badge.hidden=!n.unread}if(navigator.setAppBadge) {if(n.unread)navigator.setAppBadge(n.unread).catch(()=>{});else navigator.clearAppBadge?.().catch(()=>{})}}catch{}
  }
  async function notifications(){
   await refreshNotices();const n=noticeData||{items:[],unread:0};
-  const d=popup('Notificações', '<div class="bc-actions"><button class="btn" id="bcRead">Marcar todas como lidas</button><button class="primary" id="bcPush">Ativar no celular</button><button class="btn" id="bcPushOff">Desativar no celular</button></div><div class="bc-notice-list">'+(n.items.length?n.items.map(x=>'<article class="'+(x.read_at?'':'bc-unread')+'"><strong>'+esc(x.title)+'</strong><p>'+esc(x.body)+'</p><small>'+esc(new Date(x.created_at).toLocaleString('pt-BR'))+'</small></article>').join(''):'<p class="muted-text">Nenhuma notificação por enquanto.</p>')+'</div>');
+  const d=popup('Notificações', '<div class="bc-actions"><button class="btn" id="bcRead">Marcar todas como lidas</button><button class="primary" id="bcPush">Ativar no celular</button><button class="btn" id="bcPushOff">Desativar no celular</button><button class="btn" id="bcPushTest">Enviar teste</button></div><div class="bc-push-status" id="bcPushStatus" role="status">Verificando aparelho…</div><div class="bc-notice-list">'+(n.items.length?n.items.map(x=>'<article class="'+(x.read_at?'':'bc-unread')+'"><strong>'+esc(x.title)+'</strong><p>'+esc(x.body)+'</p><small>'+esc(new Date(x.created_at).toLocaleString('pt-BR'))+'</small></article>').join(''):'<p class="muted-text">Nenhuma notificação por enquanto.</p>')+'</div>');
   d.querySelector('#bcRead').onclick=async()=>{try{await api('/bc/notifications/read',{method:'POST'});d.close();await refreshNotices();toast('Notificações lidas.')}catch(e){toast(e.message)}};
-  d.querySelector('#bcPush').onclick=()=>enablePush().catch(e=>toast(e.message));
-  d.querySelector('#bcPushOff').onclick=async()=>{try{const reg=await navigator.serviceWorker.getRegistration('/');const sub=await reg?.pushManager.getSubscription();if(sub){await api('/bc/push',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}toast('Notificações do aparelho desativadas.')}catch(e){toast(e.message)}};
+  const status=d.querySelector('#bcPushStatus'),show=(message,error=false)=>{status.textContent=message;status.classList.toggle('bc-push-error',error)};
+  pushStatus().then(x=>show(x)).catch(e=>show(e.message,true));
+  const run=fn=>async()=>{const buttons=d.querySelectorAll('#bcPush,#bcPushOff,#bcPushTest');buttons.forEach(b=>b.disabled=true);show('Processando…');try{show(await fn())}catch(e){show(e.message,true)}finally{buttons.forEach(b=>b.disabled=false)}};
+  d.querySelector('#bcPush').onclick=run(enablePush);d.querySelector('#bcPushOff').onclick=run(disablePush);d.querySelector('#bcPushTest').onclick=run(testPush);
  }
  function applyBanners(){
   const t=document.body.dataset.loyaltyTeam||'nokia';for(const slot of Object.keys(slots)){const found=bannerList.find(x=>x.team===t&&x.slot===slot);const url=found?'/api/bc/banner/'+t+'/'+slot+'?v='+encodeURIComponent(found.updated_at):'/'+slots[slot][2];document.body.style.setProperty('--bc-banner-'+slot,'url("'+url+'")')}
