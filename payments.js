@@ -58,6 +58,12 @@ function pixKey(type,key){const map={cpf:"CPF",cnpj:"CNPJ",email:"EMAIL",phone:"
  if(t==="EVP")uuid(k);return {pixKey:k,pixKeyType:t}}
 async function tx(pool,fn){const c=await pool.connect();try{await c.query("BEGIN");const r=await fn(c);await c.query("COMMIT");return r}catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}}
 async function lock(c,user){await c.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[user])}
+const vipRate=async(db,id)=>require("./vip").withdrawalRate(db,id);
+async function quotedFee(db,id,amount,expected){
+ const bps=await vipRate(db,id);
+ if(expected!==undefined&&Number(expected)!==bps)throw fail("A taxa VIP mudou. Atualize a carteira antes de continuar.",409);
+ return rules.fee(amount,bps);
+}
 async function cash(c,user){return Number((await c.query("SELECT COALESCE(SUM(delta_cents),0) AS balance FROM pix_cash_ledger WHERE user_id=$1",[user])).rows[0].balance)}
 // Called only inside the user-locked transaction. Preserve the source of each hold,
 // including previously reconciled balances; legacy requests default to cash-only.
@@ -111,7 +117,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner
  const admin=(m,p,f)=>app[m](p,requireAuth,requireAdmin,wrap(f));
  app.get("/api/payments/status",requireAuth,requireCustomer,wrap(async(r,s)=>{
   const q=ready.usdt.deposit_enabled||ready.usdt.withdraw_enabled?await usdtRate.quote(glade.config().rate):null;
-  s.set("Cache-Control","no-store").json({...ready,limits:{pix_deposit_cents:rules.PIX_DEPOSIT_MIN,pix_withdraw_cents:rules.PIX_WITHDRAW_MIN,usdt_min:20,withdraw_fee_percent:rules.FEE_PERCENT},usdt:{...ready.usdt,reference_rate:q?q.micros/1e6:null,reference_source:q?.source||null,reference_at:q?.at||null,min_brl_cents:q?rules.minBrl(q.micros):null}})
+  s.set("Cache-Control","no-store").json({...ready,limits:{pix_deposit_cents:rules.PIX_DEPOSIT_MIN,pix_withdraw_cents:rules.PIX_WITHDRAW_MIN,usdt_min:20,withdraw_fee_percent:pool?(await vipRate(pool,uid(r)))/100:rules.FEE_PERCENT},usdt:{...ready.usdt,reference_rate:q?q.micros/1e6:null,reference_source:q?.source||null,reference_at:q?.at||null,min_brl_cents:q?rules.minBrl(q.micros):null}})
  }));
  app.get("/api/payments/confirmed-events",requireAuth,requireCustomer,(!pool? (r,s)=>s.set("Cache-Control","no-store").json({mode:"disabled",events:[]}):wrap(async(r,s)=>s.json({mode:"verified",events:(await pool.query("SELECT id,kind,'BRL' AS currency,CASE WHEN provider='gladepay' THEN 'USDT' ELSE 'PIX' END AS method,CASE WHEN kind='withdraw' THEN amount_cents-fee_cents ELSE COALESCE(credited_cents,amount_cents) END AS amount_minor,'confirmed' AS status,confirmed_at FROM pix_operations WHERE user_id=$1 AND state='confirmed' ORDER BY confirmed_at DESC LIMIT 50",[uid(r)])).rows}))));
  if(!ready.deposit_enabled)app.post("/api/payments/deposits",requireAuth,requireCustomer,unavailable);
@@ -131,7 +137,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner
   const x=await tx(pool,async db=>{await lock(db,id);const old=(await db.query("SELECT * FROM pix_operations WHERE user_id=$1 AND kind='withdraw' AND request_id=$2",[id,rid])).rows[0];if(old){if(old.provider!=="masterfy"||old.amount_cents!==amount||old.pix_key!==pix.pixKey||old.pix_type!==pix.pixKeyType)throw fail("Solicitação já usada.",409);return old}
    rules.pixMinimum("withdraw",amount);
    const {cashPart,internalPart}=splitHold(await wallet.snapshot(db,id),amount);
-   const op=(await db.query("INSERT INTO pix_operations(id,user_id,kind,request_id,amount_cents,state,pix_key,pix_type,internal_hold_cents,fee_cents) VALUES($1,$2,'withdraw',$3,$4,'pending_admin',$5,$6,$7,$8) RETURNING *",[crypto.randomUUID(),id,rid,amount,pix.pixKey,pix.pixKeyType,internalPart,rules.fee(amount)])).rows[0];
+   const op=(await db.query("INSERT INTO pix_operations(id,user_id,kind,request_id,amount_cents,state,pix_key,pix_type,internal_hold_cents,fee_cents) VALUES($1,$2,'withdraw',$3,$4,'pending_admin',$5,$6,$7,$8) RETURNING *",[crypto.randomUUID(),id,rid,amount,pix.pixKey,pix.pixKeyType,internalPart,await quotedFee(db,id,amount,r.body.expected_fee_bps)])).rows[0];
    if(cashPart>0)await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,reason) VALUES($1,$2,'hold',$3,'Reserva de saque Pix')",[id,-cashPart,"hold:"+op.id]);if(internalPart>0)await wallet.change(db,id,-internalPart,"pix_hold","Reserva de saque Pix · "+op.id);return op});
   s.status(201).json(await output(x));
  });
@@ -175,7 +181,7 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,requireOwner
    let cashPart=0,internalPart=0;
    if(kind==="withdraw")({cashPart,internalPart}=splitHold(await wallet.snapshot(db,id),amount));
    else {const n=(await db.query("SELECT count(*)::int AS n FROM pix_operations WHERE user_id=$1 AND kind='deposit' AND state IN ('submitting','pending','review') AND created_at>now()-interval '1 hour'",[id])).rows[0].n;if(n>=5)throw fail("Muitas cobranças recentes.",429)}
-   const op=(await db.query("INSERT INTO pix_operations(id,user_id,kind,request_id,amount_cents,state,provider,crypto_network,crypto_address,pix_key,pix_type,internal_hold_cents,fee_cents,crypto_rate_micros,crypto_rate_source,crypto_min_units) VALUES($1,$2,$3,$4,$5,$6,'gladepay',$7,$8,$8,$7,$9,$10,$11,$12,$13) RETURNING *",[crypto.randomUUID(),id,kind,rid,amount,kind==="deposit"?"submitting":"pending_admin",net,dest,internalPart,kind==="withdraw"?rules.fee(amount):0,q.micros,q.source,rules.USDT_MIN_UNITS.toString()])).rows[0];
+   const op=(await db.query("INSERT INTO pix_operations(id,user_id,kind,request_id,amount_cents,state,provider,crypto_network,crypto_address,pix_key,pix_type,internal_hold_cents,fee_cents,crypto_rate_micros,crypto_rate_source,crypto_min_units) VALUES($1,$2,$3,$4,$5,$6,'gladepay',$7,$8,$8,$7,$9,$10,$11,$12,$13) RETURNING *",[crypto.randomUUID(),id,kind,rid,amount,kind==="deposit"?"submitting":"pending_admin",net,dest,internalPart,kind==="withdraw"?await quotedFee(db,id,amount,r.body.expected_fee_bps):0,q.micros,q.source,rules.USDT_MIN_UNITS.toString()])).rows[0];
    if(cashPart>0)await db.query("INSERT INTO pix_cash_ledger(user_id,delta_cents,category,reference,reason) VALUES($1,$2,'hold',$3,'Reserva de saque USDT')",[id,-cashPart,"hold:"+op.id]);if(internalPart>0)await wallet.change(db,id,-internalPart,"pix_hold","Reserva de saque USDT · "+op.id);
    return {x:op,created:true};
   });

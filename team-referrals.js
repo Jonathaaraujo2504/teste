@@ -37,7 +37,7 @@ async function record(db,{memberId,orderId,kind,day=0,base}){
  if(!ancestors.length)return;
  const rates=await config(db);
  for(const a of ancestors){
-  const rate=rates[a.level-1],commission=amount(base,rate);
+  const effective=await require("./vip").commissionRates(db,a.id,rates);const rate=effective[a.level-1],commission=amount(base,rate);
   await db.query(`INSERT INTO team_referral_simulations(beneficiary_id,member_id,level,order_id,kind,event_day,base_cents,rate_bps,commission_cents)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(beneficiary_id,order_id,kind,event_day) DO NOTHING`,[a.id,memberId,a.level,orderId,kind,day,base,rate,commission]);
  }
@@ -58,7 +58,7 @@ async function overview(db,uid){
  COALESCE(SUM(commission_cents) FILTER(WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date=(NOW() AT TIME ZONE 'America/Sao_Paulo')::date),0) AS today_cents,
  COALESCE(SUM(commission_cents) FILTER(WHERE kind='purchase'),0) AS purchase_cents,COALESCE(SUM(commission_cents) FILTER(WHERE kind='claim'),0) AS claim_cents
  FROM team_referral_simulations WHERE beneficiary_id=$1`,[uid])]);
- return {mode:"simulation",rates:cfg,referral_code:profile.rows[0]?.referral_code||null,members:members.rows,summary:summary.rows[0]};
+ return {mode:"simulation",rates:await require("./vip").commissionRates(db,uid,cfg),referral_code:profile.rows[0]?.referral_code||null,members:members.rows,summary:summary.rows[0]};
 }
 function install({app,pool,requireAuth,requireAdmin,requireCustomer}){
  const wrap=f=>async(req,res,next)=>{try{await f(req,res)}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e)}};

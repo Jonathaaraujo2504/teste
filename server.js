@@ -407,4 +407,4 @@ app.use(express.static(path.join(__dirname,"public"),{etag:false,lastModified:fa
 app.get("*",(req,res)=>res.set("Cache-Control","no-store").sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next)=>{if(err.registrationSafe)return res.status(err.status).json({error:err.message});console.error(err);res.status(500).json({error:"Erro interno. Verifique os logs do servidor."});});
 
-init().then(()=>{payments.startReconciliation(pool);bcExtensions.start(pool);return app.listen(PORT,"0.0.0.0",()=>console.log(`Brand Capital rodando na porta ${PORT}`))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});
+init().then(()=>{payments.startReconciliation(pool);return bcExtensions.start(pool).then(()=> app.listen(PORT,"0.0.0.0",()=>console.log(`Brand Capital rodando na porta ${PORT}`)))}).catch(e=>{console.error("Falha ao iniciar:",e);process.exit(1);});

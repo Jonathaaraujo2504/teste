@@ -1,6 +1,7 @@
 "use strict";
 // Immediate purchases use the non-withdrawable simulated purchase balance.
 const promo=require("./promo");
+const percent=require("./coupon-percent");
 const wallet=require("./demo-wallet");
 const loyalty=require("./loyalty");
 const bad=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -40,6 +41,11 @@ async function init(pool){await pool.query(`
  CREATE TABLE IF NOT EXISTS retail_claim_audit(id BIGSERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),order_id INTEGER NOT NULL REFERENCES retail_orders(id),amount_cents BIGINT NOT NULL CHECK(amount_cents>0),days INTEGER NOT NULL CHECK(days>0),created_at TIMESTAMPTZ NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS retail_claim_audit_date ON retail_claim_audit(created_at);
  CREATE INDEX IF NOT EXISTS retail_orders_user ON retail_orders(user_id,status);
+ CREATE TABLE IF NOT EXISTS retail_percent_coupons(id SERIAL PRIMARY KEY,code TEXT UNIQUE NOT NULL,discount_bps INTEGER NOT NULL CHECK(discount_bps BETWEEN 1 AND 9999),max_uses INTEGER NOT NULL CHECK(max_uses>0),valid_until DATE NOT NULL,active BOOLEAN NOT NULL DEFAULT TRUE);
+ ALTER TABLE retail_orders ADD COLUMN IF NOT EXISTS percent_coupon_code TEXT;
+ ALTER TABLE retail_orders ADD COLUMN IF NOT EXISTS percent_coupon_id INTEGER REFERENCES retail_percent_coupons(id);
+ CREATE UNIQUE INDEX IF NOT EXISTS percent_coupon_user_once ON retail_orders(user_id,percent_coupon_id) WHERE status='paid' AND percent_coupon_id IS NOT NULL;
+ CREATE INDEX IF NOT EXISTS percent_coupon_orders ON retail_orders(percent_coupon_id,status);
  CREATE INDEX IF NOT EXISTS retail_orders_coupon ON retail_orders(coupon_id,status);
  CREATE TABLE IF NOT EXISTS retail_checkin_config(id INTEGER PRIMARY KEY CHECK(id=1),active BOOLEAN NOT NULL DEFAULT FALSE,start_date DATE NOT NULL DEFAULT CURRENT_DATE,days INTEGER NOT NULL DEFAULT 7 CHECK(days BETWEEN 1 AND 90),opens TIME NOT NULL DEFAULT '00:00',closes TIME NOT NULL DEFAULT '23:59',CHECK(opens<closes));
  INSERT INTO retail_checkin_config(id) VALUES(1) ON CONFLICT DO NOTHING;
@@ -48,12 +54,29 @@ async function init(pool){await pool.query(`
  `)}
 const couponInput=b=>{const discount=cents(b?.discount);if(!discount)throw bad("Desconto deve ser maior que zero.");return [code(b?.code),discount,int(b?.max_uses,1,1000000),day(b?.valid_until),b?.active===true]};
 function checkedDiscount(price,discount){if(discount>=price)throw bad("Este cupom não se aplica a este preço.");return discount}
-const orderSelect="o.id,o.user_id,o.product_id,o.product_name,o.category_id,o.category_name,o.duration_days,o.price_cents,o.discount_cents,o.credit_cents,o.wallet_paid_cents,o.game_points,o.total_cents,o.status,o.created_at,o.paid_at,o.expires_at,CASE WHEN o.status='paid' AND o.expires_at>NOW() THEN 'active' WHEN o.status='paid' THEN 'ended' ELSE o.status END AS access_status";
+const percentInput=b=>[code(b?.code),percent.basis(b?.percent),int(b?.max_uses,1,1000000),day(b?.valid_until),b?.active===true];
+async function findPercentCoupon(db,uid,value,price,lock=false){
+ const q=await db.query("SELECT * FROM retail_percent_coupons WHERE code=$1 AND active AND valid_until>= (NOW() AT TIME ZONE 'America/Sao_Paulo')::date"+(lock?" FOR UPDATE":""),[value]);
+ const c=q.rows[0];if(!c)throw bad("Cupom de desconto inválido ou vencido.",409);
+ const uses=(await db.query("SELECT COUNT(*) AS uses,COUNT(*) FILTER(WHERE user_id=$2) AS own FROM retail_orders WHERE percent_coupon_id=$1 AND status='paid'",[c.id,uid])).rows[0];
+ if(Number(uses.own)||Number(uses.uses)>=Number(c.max_uses))throw bad("Cupom já utilizado ou limite atingido.",409);
+ return {id:c.id,code:c.code,discount_bps:Number(c.discount_bps),discount_cents:percent.discount(price,Number(c.discount_bps))};
+}
+const orderSelect="o.id,o.user_id,o.product_id,o.product_name,o.category_id,o.category_name,o.duration_days,o.price_cents,o.discount_cents,o.percent_coupon_id,o.vip_coupon_level,o.credit_cents,o.wallet_paid_cents,o.game_points,o.total_cents,o.status,o.created_at,o.paid_at,o.expires_at,CASE WHEN o.status='paid' AND o.expires_at>NOW() THEN 'active' WHEN o.status='paid' THEN 'ended' ELSE o.status END AS access_status";
 const configSql="SELECT active,start_date::text,days,reward_cents,left(opens::text,5) AS opens,left(closes::text,5) AS closes,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date::text AS today,to_char(NOW() AT TIME ZONE 'America/Sao_Paulo','HH24:MI') AS now_time,((NOW() AT TIME ZONE 'America/Sao_Paulo')::date-start_date+1) AS cycle_day FROM retail_checkin_config WHERE id=1";
 function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferrals,vip}){
  const wrap=f=>async(r,s,n)=>{try{if(r.method&&r.method!=="GET"&&r.is&&!r.is("application/json"))throw bad("Envie JSON.",415);await f(r,s)}catch(e){if(e.status)return s.status(e.status).json({error:e.message});if(e.code==="23505")return s.status(409).json({error:"Código, referência ou registro já utilizado."});n(e)}};
  const admin=(m,p,f)=>app[m](p,requireAuth,requireAdmin,wrap(f)),customer=(m,p,f)=>app[m](p,requireAuth,requireCustomer,wrap(f)),auth=(m,p,f)=>app[m](p,requireAuth,wrap(f)),uid=r=>r.session.user.id;
  admin("get","/api/retail/coupons",async(r,s)=>s.json((await pool.query("SELECT c.*, c.valid_until::text AS valid_until,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='paid') AS uses,(SELECT COUNT(*) FROM retail_orders o WHERE o.coupon_id=c.id AND o.status='pending_payment') AS reserved FROM retail_coupons c ORDER BY c.id DESC")).rows));
+ admin("get","/api/retail/discount-coupons",async(r,s)=>s.json((await pool.query("SELECT c.*,c.valid_until::text AS valid_until,(SELECT COUNT(*) FROM retail_orders o WHERE o.percent_coupon_id=c.id AND o.status='paid') AS uses FROM retail_percent_coupons c ORDER BY c.id DESC")).rows));
+ admin("post","/api/retail/discount-coupons",async(r,s)=>{const a=percentInput(r.body);s.status(201).json((await pool.query("INSERT INTO retail_percent_coupons(code,discount_bps,max_uses,valid_until,active) VALUES($1,$2,$3,$4,$5) RETURNING *",a)).rows[0])});
+ admin("put","/api/retail/discount-coupons/:id",async(r,s)=>{const a=percentInput(r.body);const q=await pool.query("UPDATE retail_percent_coupons SET code=$1,discount_bps=$2,max_uses=$3,valid_until=$4,active=$5 WHERE id=$6 RETURNING *",[...a,id(r.params.id)]);if(!q.rowCount)throw bad("Cupom não encontrado.",404);s.json(q.rows[0])});
+ customer("post","/api/retail/discount-quote",async(r,s)=>{
+ const pid=id(r.body?.product_id),p=(await pool.query("SELECT p.price,p.loyalty_team,p.active,u.loyalty_team AS buyer_team FROM products p CROSS JOIN users u WHERE p.id=$1 AND u.id=$2",[pid,uid(r)])).rows[0];
+ if(!p||!p.active||p.loyalty_team!==p.buyer_team)throw bad("Produto indisponível.",409);
+ const price=cents(p.price),c=await findPercentCoupon(pool,uid(r),code(r.body?.coupon),price);
+ s.json({...c,price_cents:price,total_cents:price-c.discount_cents});
+ });
  customer("get","/api/my-products",async(r,s)=>{
    const q=await pool.query(`
      SELECT o.*,CASE WHEN p.image_data IS NOT NULL THEN '/api/products/'||p.id||'/image?v='||p.image_revision ELSE NULL END AS image_url,
@@ -93,14 +116,16 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
  auth("get","/api/retail/orders",async(r,s)=>{const a=r.session.user.role==="admin";s.json((await pool.query("SELECT "+orderSelect+",u.name AS customer FROM retail_orders o JOIN users u ON u.id=o.user_id "+(a?"":"WHERE o.user_id=$1")+" ORDER BY o.id DESC",a?[]:[uid(r)])).rows)});
  customer("post","/api/retail/orders",async(r,s)=>{
  const pid=id(r.body?.product_id),request=uuid(r.body?.request_id);
- if(r.body?.coupon)throw bad("Compras não aceitam cupons de desconto.");
- const expected=int(r.body?.expected_price_cents,1,999999999);
+ const discountCode=r.body?.coupon?code(r.body.coupon):null;
+ if(discountCode&&r.body?.vip_coupon_level)throw bad("Use apenas um cupom por compra.");
+ const expected=int(r.body?.expected_price_cents,1,999999999),vipCoupon=r.body?.vip_coupon_level?int(r.body.vip_coupon_level,1,7):null;
  const result=await tx(pool,async c=>{
   const buyer=await c.query("SELECT id,loyalty_team FROM users WHERE id=$1 FOR UPDATE",[uid(r)]);
   const prev=await c.query("SELECT * FROM retail_orders WHERE user_id=$1 AND request_id=$2",[uid(r),request]);
   if(prev.rowCount){
    const order=prev.rows[0];
-   if(Number(order.product_id)!==pid||Number(order.wallet_paid_cents)!==expected||order.status!=="paid")throw bad("Identificador de compra já utilizado.",409);
+   if(Number(order.product_id)!==pid||Number(order.price_cents)!==expected||Number(order.vip_coupon_level||0)!==Number(vipCoupon||0)||order.status!=="paid"||!!order.percent_coupon_id!==!!discountCode)throw bad("Identificador de compra já utilizado.",409);
+   if(discountCode&&order.percent_coupon_code!==discountCode)throw bad("Identificador de compra já utilizado.",409);
    return order;
   }
   const p=(await c.query("SELECT p.*,c.name AS category_name,c.active AS category_active,c.active_limit FROM products p LEFT JOIN shop_categories c ON c.id=p.shop_category_id WHERE p.id=$1 FOR UPDATE OF p",[pid])).rows[0];
@@ -112,19 +137,23 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
   if(Number(counts.products)>=p.user_limit||(p.shop_category_id!==null&&Number(counts.categories)>=p.active_limit))throw bad("Limite de produtos ativos atingido.",409);
   // Same transaction: full price, stock, order, cycle and points. No external
   // payment is inferred and no historical real-money balance is debited.
+  const applied=discountCode?await findPercentCoupon(c,uid(r),discountCode,price,true):null;
+  const discount=vipCoupon?await vip.couponFor(c,uid(r),vipCoupon,price):applied?.discount_cents||0,total=price-discount;
+  if((vipCoupon||discountCode)&&int(r.body?.expected_discount_cents,0,999999999)!==discount)throw bad("Desconto alterado. Confira o novo valor antes de comprar.",409);
   const available=await wallet.lockPurchase(c,uid(r));
-  if(available<price)throw bad("Saldo de depósito insuficiente. Faça um depósito.",409);
+  if(available<total)throw bad("Saldo de depósito insuficiente. Faça um depósito.",409);
   const stock=await c.query("UPDATE products SET stock=stock-1 WHERE id=$1 AND stock>0 RETURNING id",[pid]);
   if(!stock.rowCount)throw bad("Estoque insuficiente.",409);
-  await wallet.changePurchase(c,uid(r),-price,"purchase","Compra imediata: "+p.name);
+  await wallet.changePurchase(c,uid(r),-total,"purchase","Compra imediata: "+p.name);
   const order=(await c.query(`
-   INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,request_id,credit_cents,wallet_paid_cents,game_points,daily_cents,status,paid_at,expires_at)
-   VALUES($1,$2,$3,$4,$5,$6::integer,$7,0,$7,$8,0,$7,$9,$10,'paid',NOW(),NOW()+($6::integer * INTERVAL '24 hours')) RETURNING *
-   `,[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,request,Number(p.game_points||0),Number(p.daily_cents||0)])).rows[0];
+   INSERT INTO retail_orders(user_id,product_id,product_name,category_id,category_name,duration_days,price_cents,discount_cents,total_cents,request_id,credit_cents,wallet_paid_cents,game_points,daily_cents,status,paid_at,expires_at,vip_coupon_level,percent_coupon_id,percent_coupon_code)
+   VALUES($1,$2,$3,$4,$5,$6::integer,$7,$11,$12,$8,0,$12,$9,$10,'paid',NOW(),NOW()+($6::integer * INTERVAL '24 hours'),$13,$14,$15) RETURNING *
+   `,[uid(r),pid,p.name,p.shop_category_id,p.category_name||"Sem categoria",p.duration_days,price,request,Number(p.game_points||0),discount?Math.floor(Number(p.daily_cents||0)*total/price):Number(p.daily_cents||0),discount,total,vipCoupon,applied?.id||null,discountCode])).rows[0];
+  if(vipCoupon)await vip.useCoupon(c,uid(r),vipCoupon,order.id);
   await loyalty.award(c,order);
-  if(teamReferrals)await teamReferrals.record(c,{memberId:uid(r),orderId:order.id,kind:"purchase",base:price});
+  if(teamReferrals)await teamReferrals.record(c,{memberId:uid(r),orderId:order.id,kind:"purchase",base:total});
   return order;
- });s.status(201).json(result)});
+ });if(vip){try{await vip.registerAwards(pool,uid(r));const parent=(await pool.query("SELECT referred_by FROM users WHERE id=$1",[uid(r)])).rows[0]?.referred_by;if(parent)await vip.registerAwards(pool,parent)}catch(e){console.warn("VIP benefício: sincronização será refeita no painel.",e.code||e.name)}}s.status(201).json(result)});
  admin("get","/api/retail/checkin",async(r,s)=>{const [config,rows]=await Promise.all([pool.query(configSql),pool.query("SELECT k.day::text,k.created_at,u.name,u.email FROM retail_checkins k JOIN users u ON u.id=k.user_id ORDER BY k.id DESC LIMIT 500")]);s.json({config:config.rows[0],rows:rows.rows,...(vip?{vip_levels:await vip.levels(pool)}:{})})});
  admin("put","/api/retail/checkin",async(r,s)=>{const b=r.body||{},start=day(b.start_date),n=int(b.days,1,90),open=time(b.opens),close=time(b.closes);if(open>=close)throw bad("A abertura deve ser antes do fechamento.");await pool.query("UPDATE retail_checkin_config SET active=$1,start_date=$2,days=$3,opens=$4,closes=$5,reward_cents=$6 WHERE id=1",[b.active===true,start,n,open,close,promo.cents(b.reward??"0")]);s.json({ok:true})});
  customer("get","/api/retail/checkin/me",async(r,s)=>{const conf=(await pool.query(configSql)).rows[0];const rows=(await pool.query("SELECT day::text FROM retail_checkins WHERE user_id=$1 AND day>=$2::date AND day<$2::date+$3::integer ORDER BY day",[uid(r),conf.start_date,conf.days])).rows;if(vip)Object.assign(conf,await vip.effectiveCheckin(pool,uid(r),conf.reward_cents));s.json({config:conf,rows})});
@@ -137,4 +166,4 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,teamReferral
  return (await c.query("INSERT INTO retail_payment_corrections(order_id,actor_id,old_cents,new_cents,document_ref,reason) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[oid,uid(r),before,amount,doc,reason])).rows[0];
  });s.status(201).json(note)});
 }
-module.exports={init,install,cents,couponInput,checkedDiscount};
+module.exports={init,install,cents,couponInput,checkedDiscount,percentInput,findPercentCoupon};

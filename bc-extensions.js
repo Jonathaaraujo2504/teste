@@ -14,6 +14,7 @@ async function init(pool){
  CREATE TABLE IF NOT EXISTS bc_customer_audit(id bigserial PRIMARY KEY,actor_id integer REFERENCES users(id),customer_id integer REFERENCES users(id),action text NOT NULL,reason text NOT NULL,created_at timestamptz DEFAULT now());
  CREATE TABLE IF NOT EXISTS bc_notifications(id bigserial PRIMARY KEY,user_id integer NOT NULL REFERENCES users(id),event_key text NOT NULL,title text NOT NULL,body text NOT NULL,created_at timestamptz DEFAULT now(),read_at timestamptz,UNIQUE(user_id,event_key));
  CREATE INDEX IF NOT EXISTS bc_notifications_user ON bc_notifications(user_id,id DESC);
+ CREATE TABLE IF NOT EXISTS bc_push_config(id integer PRIMARY KEY CHECK(id=1),public_key text NOT NULL,private_key text NOT NULL);
  CREATE TABLE IF NOT EXISTS bc_push_subscriptions(endpoint text PRIMARY KEY,user_id integer NOT NULL REFERENCES users(id),subscription jsonb NOT NULL,created_at timestamptz DEFAULT now());
  CREATE TABLE IF NOT EXISTS bc_push_deliveries(notification_id bigint REFERENCES bc_notifications(id) ON DELETE CASCADE,endpoint text REFERENCES bc_push_subscriptions(endpoint) ON DELETE CASCADE,status text NOT NULL DEFAULT 'pending',attempts integer DEFAULT 0,next_attempt timestamptz DEFAULT now(),PRIMARY KEY(notification_id,endpoint));
  `);
@@ -34,8 +35,19 @@ function imageType(b){
  if(b.length>16&&b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP')return 'image/webp';
  return null;
 }
-function pushKey(){return process.env.BC_VAPID_PUBLIC_KEY||''}
-function pushReady(){return Boolean(pushKey()&&process.env.BC_VAPID_PRIVATE_KEY&&process.env.BC_VAPID_SUBJECT)}
+let vapid=null,webPush=null;
+function pushKey(){return vapid?.publicKey||''}
+function pushReady(){return Boolean(vapid&&webPush)}
+async function setupPush(pool){
+ try{
+  const lib=require('web-push'),pub=process.env.BC_VAPID_PUBLIC_KEY,priv=process.env.BC_VAPID_PRIVATE_KEY;
+  if(Boolean(pub)!==Boolean(priv))throw Error('Chaves VAPID incompletas');
+  let keys;
+  if(pub&&priv)keys={publicKey:pub,privateKey:priv};
+  else{const candidate=lib.generateVAPIDKeys();await pool.query('INSERT INTO bc_push_config(id,public_key,private_key) VALUES(1,$1,$2) ON CONFLICT(id) DO NOTHING',[candidate.publicKey,candidate.privateKey]);const row=(await pool.query('SELECT public_key,private_key FROM bc_push_config WHERE id=1')).rows[0];keys={publicKey:row.public_key,privateKey:row.private_key}}
+  lib.setVapidDetails(process.env.BC_VAPID_SUBJECT||'https://brandcapital.store',keys.publicKey,keys.privateKey);vapid=keys;webPush=lib;console.log('BC Web Push configurado.');
+ }catch(e){vapid=null;webPush=null;console.warn('BC Web Push indisponível: configuração ou dependência inválida.')}
+}
 function validEndpoint(raw){try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','notify.windows.com','wns.windows.com'].some(x=>u.hostname===x||u.hostname.endsWith('.'+x))}catch{return false}}
 async function verifyAdmin(pool,req){
  await require('./registration-security').limit(pool,'bc-admin-confirm:'+req.session.user.id,8,600);
@@ -107,6 +119,16 @@ function install({app,pool,requireAuth,requireAdmin,requireCustomer,asyncRoute,e
   const subscription={endpoint:a.endpoint,keys:{p256dh:a.keys.p256dh,auth:a.keys.auth}};
   await pool.query('INSERT INTO bc_push_subscriptions(endpoint,user_id,subscription) VALUES($1,$2,$3) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,subscription=excluded.subscription,created_at=CASE WHEN bc_push_subscriptions.user_id=excluded.user_id THEN bc_push_subscriptions.created_at ELSE now() END',[a.endpoint,req.session.user.id,JSON.stringify(subscription)]);res.json({ok:true});
  });
+ customer('post','/api/bc/push/status',async(req,res)=>{
+  const row=(await pool.query('SELECT 1 FROM bc_push_subscriptions WHERE endpoint=$1 AND user_id=$2',[String(req.body.endpoint||''),req.session.user.id])).rows[0];res.json({active:!!row,configured:pushReady()});
+ });
+ customer('post','/api/bc/push/test',async(req,res)=>{
+  if(!pushReady())throw err('Servidor de notificações indisponível.',503);
+  await require('./registration-security').limit(pool,'bc-push-test:'+req.session.user.id,5,300);
+  const a=(await pool.query('SELECT subscription FROM bc_push_subscriptions WHERE endpoint=$1 AND user_id=$2',[String(req.body.endpoint||''),req.session.user.id])).rows[0];
+  if(!a||!validEndpoint(a.subscription.endpoint))throw err('Ative as notificações neste aparelho primeiro.',409);
+  try{await webPush.sendNotification(a.subscription,JSON.stringify({tag:'bc-test-'+Date.now()}),{TTL:60,timeout:8000});res.json({ok:true})}catch(e){if([404,410].includes(e.statusCode))await pool.query('DELETE FROM bc_push_subscriptions WHERE endpoint=$1 AND user_id=$2',[a.subscription.endpoint,req.session.user.id]);throw err('O serviço de notificações recusou o teste. Desative e ative novamente.',503)}
+ });
  customer('delete','/api/bc/push',async(req,res)=>{await pool.query('DELETE FROM bc_push_subscriptions WHERE endpoint=$1 AND user_id=$2',[String(req.body.endpoint||''),req.session.user.id]);res.json({ok:true})});
  admin('post','/api/bc/broadcast',async(req,res)=>{
   const title=String(req.body.title||'').trim(),body=String(req.body.body||'').trim(),team=req.body.team;if(!['all',...teams].includes(team)||!title||title.length>100||!body||body.length>1000)throw err('Mensagem inválida.');
@@ -121,9 +143,8 @@ async function collect(pool){
  await pool.query(`INSERT INTO bc_notifications(user_id,event_key,title,body) SELECT c.user_id,'claim:'||c.id||':'||c.eligible_days,'Resgate disponível','Há um resgate disponível em Meus produtos. Consulte as condições do seu ciclo.' FROM purchased_cycles c JOIN users u ON u.id=c.user_id WHERE NOT u.blocked AND c.eligible_days>c.credited_days AND c.daily_cents>0 ON CONFLICT DO NOTHING`);
  await pool.query(`INSERT INTO bc_notifications(user_id,event_key,title,body) SELECT f.beneficiary_id,'referral:'||f.id,'Atividade de indicado','Uma atividade de compra de um indicado foi registrada. Consulte os detalhes da equipe.' FROM team_referral_simulations f JOIN users u ON u.id=f.beneficiary_id WHERE NOT u.blocked AND f.kind='purchase' AND f.created_at>=now()-interval '2 days' ON CONFLICT DO NOTHING`);
 }
-function start(pool){
- let busy=false,push=null;
- if(pushReady())try{push=require('web-push');push.setVapidDetails(process.env.BC_VAPID_SUBJECT,pushKey(),process.env.BC_VAPID_PRIVATE_KEY)}catch{console.warn('BC Web Push: configuração inválida.');push=null}
+async function start(pool){
+ let busy=false;await setupPush(pool);const push=webPush;
  async function tick(){if(busy)return;busy=true;try{
   await collect(pool);if(!push)return;
   await pool.query(`INSERT INTO bc_push_deliveries(notification_id,endpoint) SELECT n.id,s.endpoint FROM bc_notifications n JOIN bc_push_subscriptions s ON s.user_id=n.user_id JOIN users u ON u.id=n.user_id WHERE NOT u.blocked AND n.created_at>=s.created_at AND n.created_at>=now()-interval '2 days' ON CONFLICT DO NOTHING`);
@@ -132,6 +153,6 @@ function start(pool){
    try{await push.sendNotification(s.subscription,JSON.stringify({title:'Brand Capital',body:'Você tem uma nova notificação. Abra o aplicativo para consultar.',tag:'bc-'+j.notification_id}),{TTL:86400,timeout:8000});await pool.query("UPDATE bc_push_deliveries SET status='sent' WHERE notification_id=$1 AND endpoint=$2",[j.notification_id,j.endpoint])}catch(e){if([404,410].includes(e.statusCode))await pool.query('DELETE FROM bc_push_subscriptions WHERE endpoint=$1',[j.endpoint]);else await pool.query("UPDATE bc_push_deliveries SET status='pending' WHERE notification_id=$1 AND endpoint=$2",[j.notification_id,j.endpoint])}
   }
  }catch(e){console.warn('BC notificações: ',e.code||e.name)}finally{busy=false}}
- setInterval(tick,60000).unref();tick();
+ setInterval(tick,15000).unref();tick();
 }
 module.exports={init,install,start,demoLogin,imageType,validEndpoint};

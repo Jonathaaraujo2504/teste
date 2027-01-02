@@ -1,7 +1,7 @@
 "use strict";
 const PIX_DEPOSIT_MIN=2500, PIX_WITHDRAW_MIN=3000, USDT_MIN_UNITS=2000000000n, FEE_PERCENT=10;
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
-function fee(amount){if(!Number.isSafeInteger(amount)||amount<0)throw fail("Valor inválido.");return Math.floor((amount+5)/10)}
+function fee(amount,bps=1000){if(!Number.isSafeInteger(amount)||amount<0||!Number.isInteger(bps)||bps<0||bps>1000)throw fail("Valor ou taxa inválida.");return Number((BigInt(amount)*BigInt(bps)+5000n)/10000n)}
 function net(row){const gross=Number(row.amount_cents),f=Number(row.fee_cents??0);if(!Number.isSafeInteger(gross)||!Number.isSafeInteger(f)||f<0||f>=gross)throw fail("Taxa de operação inválida.",409);return gross-f}
 function pixMinimum(kind,amount){const min=kind==="withdraw"?PIX_WITHDRAW_MIN:PIX_DEPOSIT_MIN;if(amount<min)throw fail("Valor mínimo de "+(kind==="withdraw"?"saque: R$ 30,00.":"depósito: R$ 25,00."));return amount}
 function rateMicros(rate){const n=Number(rate);if(!Number.isFinite(n)||n<0.01||n>1000)return null;return Math.round(n*1e6)}
